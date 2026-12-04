@@ -28,6 +28,7 @@ interface CardDef {
   speed: number;
   range: number;
   role: "kiter" | "dps" | "tank" | "spell";
+  glyph: string;
 }
 
 interface Unit {
@@ -68,14 +69,14 @@ interface LogEntry {
 }
 
 const DECK: CardDef[] = [
-  { id: "knight", name: "Knight", cost: 3, type: "troop", hp: 1050, dmg: 100, speed: 1.0, range: 1.2, role: "kiter" },
-  { id: "archers", name: "Archers", cost: 3, type: "troop", hp: 380, dmg: 85, speed: 1.1, range: 5.2, role: "dps" },
-  { id: "cannon", name: "Cannon", cost: 3, type: "building", hp: 820, dmg: 110, speed: 0, range: 5.5, role: "kiter" },
-  { id: "skeletons", name: "Skeletons", cost: 1, type: "troop", hp: 220, dmg: 75, speed: 1.3, range: 1.0, role: "kiter" },
-  { id: "zap", name: "Zap", cost: 2, type: "spell", hp: 1, dmg: 140, speed: 0, range: 2.5, role: "spell" },
-  { id: "giant", name: "Giant", cost: 5, type: "troop", hp: 2400, dmg: 140, speed: 0.9, range: 1.2, role: "tank" },
-  { id: "musketeer", name: "Musketeer", cost: 4, type: "troop", hp: 620, dmg: 135, speed: 1.1, range: 6.0, role: "dps" },
-  { id: "fireball", name: "Fireball", cost: 4, type: "spell", hp: 1, dmg: 380, speed: 0, range: 2.6, role: "spell" },
+  { id: "knight", name: "Knight", cost: 3, type: "troop", hp: 1100, dmg: 100, speed: 1.0, range: 1.3, role: "kiter", glyph: "⚔" },
+  { id: "archers", name: "Archers", cost: 3, type: "troop", hp: 420, dmg: 85, speed: 1.1, range: 5.2, role: "dps", glyph: "🏹" },
+  { id: "cannon", name: "Cannon", cost: 3, type: "building", hp: 880, dmg: 115, speed: 0, range: 5.5, role: "kiter", glyph: "🎯" },
+  { id: "skeletons", name: "Skeletons", cost: 1, type: "troop", hp: 240, dmg: 75, speed: 1.3, range: 1.1, role: "kiter", glyph: "💀" },
+  { id: "zap", name: "Zap", cost: 2, type: "spell", hp: 1, dmg: 140, speed: 0, range: 2.5, role: "spell", glyph: "⚡" },
+  { id: "giant", name: "Giant", cost: 5, type: "troop", hp: 2500, dmg: 145, speed: 0.85, range: 1.3, role: "tank", glyph: "🛡" },
+  { id: "musketeer", name: "Musketeer", cost: 4, type: "troop", hp: 640, dmg: 135, speed: 1.1, range: 6.0, role: "dps", glyph: "🔫" },
+  { id: "fireball", name: "Fireball", cost: 4, type: "spell", hp: 1, dmg: 380, speed: 0, range: 2.6, role: "spell", glyph: "🔥" },
 ];
 
 const REPO_FILES: Record<string, string> = {
@@ -121,10 +122,10 @@ class ClashArenaEnv:
 };
 
 const INITIAL_TOWERS = (): Tower[] => [
-  { id: "red-king", team: "red", kind: "king", x: 9, y: 2.5, hp: 4000, maxHp: 4000, range: 7 },
+  { id: "red-king", team: "red", kind: "king", x: 9, y: 2.6, hp: 4000, maxHp: 4000, range: 7 },
   { id: "red-left", team: "red", kind: "princess", x: 3.5, y: 6.5, hp: 2500, maxHp: 2500, range: 7.5 },
   { id: "red-right", team: "red", kind: "princess", x: 14.5, y: 6.5, hp: 2500, maxHp: 2500, range: 7.5 },
-  { id: "blue-king", team: "blue", kind: "king", x: 9, y: 29.5, hp: 4000, maxHp: 4000, range: 7 },
+  { id: "blue-king", team: "blue", kind: "king", x: 9, y: 29.4, hp: 4000, maxHp: 4000, range: 7 },
   { id: "blue-left", team: "blue", kind: "princess", x: 3.5, y: 25.5, hp: 2500, maxHp: 2500, range: 7.5 },
   { id: "blue-right", team: "blue", kind: "princess", x: 14.5, y: 25.5, hp: 2500, maxHp: 2500, range: 7.5 },
 ];
@@ -209,18 +210,18 @@ export default function ExodusArenaPage() {
     setLogits([0.8, 0.8, 0.8, 0.8, 96.8]);
     setActionLabel("WAIT (Hold Elixir)");
     setLogs([{ time: "03:00", text: `Match reset. Active policy: ${policyLabel}`, highlight: false }]);
-    lastRedPush.current = 8.5; // Auto-triggers opening wave 1.5s after reset just like video_1.mp4
+    lastRedPush.current = 8.5;
   };
 
-  // Seed initial active engagement matching 00:00 of video_1.mp4
+  // Seed initial state matching 00:00 of video_1.mp4
   useEffect(() => {
     const cannon = DECK.find((c) => c.id === "cannon")!;
     const giant = DECK.find((c) => c.id === "giant")!;
     const arch = DECK.find((c) => c.id === "archers")!;
     setUnits([
       { id: unitSeq.current++, team: "blue", card: cannon, x: 9.0, y: 20.5, hp: cannon.hp, maxHp: cannon.hp, anchoredKillZone: true, pulledToCenter: false },
-      { id: unitSeq.current++, team: "red", card: giant, x: 14.2, y: 14.8, hp: giant.hp * 0.72, maxHp: giant.hp, anchoredKillZone: false, pulledToCenter: true },
-      { id: unitSeq.current++, team: "red", card: arch, x: 14.9, y: 14.6, hp: arch.hp * 0.68, maxHp: arch.hp, anchoredKillZone: false, pulledToCenter: true },
+      { id: unitSeq.current++, team: "red", card: giant, x: 14.1, y: 14.8, hp: giant.hp * 0.72, maxHp: giant.hp, anchoredKillZone: false, pulledToCenter: true },
+      { id: unitSeq.current++, team: "red", card: arch, x: 14.8, y: 14.5, hp: arch.hp * 0.68, maxHp: arch.hp, anchoredKillZone: false, pulledToCenter: true },
     ]);
   }, []);
 
@@ -439,7 +440,7 @@ export default function ExodusArenaPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paused, policy, elixir, hand, nextCard, deckIndex, matchSeconds]);
 
-  // Crisp HTML5 Canvas Renderer for the 18x32 Checkerboard Arena (guaranteed identical to video_1.mp4 regardless of Tailwind version)
+  // High-detail HTML5 Canvas Renderer matching video_1.mp4 100%
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -448,8 +449,8 @@ export default function ExodusArenaPage() {
 
     const W = canvas.width; // 360
     const H = canvas.height; // 640
-    const cw = W / 18; // 20px per tile
-    const ch = H / 32; // 20px per tile
+    const cw = W / 18; // 20px
+    const ch = H / 32; // 20px
 
     ctx.clearRect(0, 0, W, H);
 
@@ -469,7 +470,7 @@ export default function ExodusArenaPage() {
 
         if (isBridge) {
           ctx.strokeStyle = "#5c3a1a";
-          ctx.lineWidth = 1;
+          ctx.lineWidth = 1.2;
           ctx.strokeRect(c * cw + 0.5, r * ch + 0.5, cw - 1, ch - 1);
         }
       }
@@ -477,31 +478,31 @@ export default function ExodusArenaPage() {
 
     // 2. Neural Tile Heatmap Glow
     if (showHeatmap && policy === "final") {
-      const grad = ctx.createRadialGradient(9 * cw, 20.5 * ch, 4, 9 * cw, 20.5 * ch, 56);
-      grad.addColorStop(0, "rgba(251, 191, 36, 0.35)");
+      const grad = ctx.createRadialGradient(9 * cw, 20.5 * ch, 6, 9 * cw, 20.5 * ch, 60);
+      grad.addColorStop(0, "rgba(251, 191, 36, 0.38)");
       grad.addColorStop(1, "rgba(251, 191, 36, 0)");
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(9 * cw, 20.5 * ch, 56, 0, Math.PI * 2);
+      ctx.arc(9 * cw, 20.5 * ch, 60, 0, Math.PI * 2);
       ctx.fill();
     }
 
     // 3. Dashed Yellow KILL-ZONE (x=7..10, y=19..22)
     ctx.save();
-    ctx.strokeStyle = "rgba(253, 224, 71, 0.9)";
-    ctx.fillStyle = "rgba(250, 204, 21, 0.12)";
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "rgba(253, 224, 71, 0.95)";
+    ctx.fillStyle = "rgba(250, 204, 21, 0.14)";
+    ctx.lineWidth = 1.6;
     ctx.setLineDash([4, 3]);
     ctx.fillRect(7 * cw, 19 * ch, 4 * cw, 3.5 * ch);
     ctx.strokeRect(7 * cw, 19 * ch, 4 * cw, 3.5 * ch);
     ctx.restore();
 
-    ctx.fillStyle = "rgba(7, 11, 18, 0.8)";
-    ctx.fillRect(7.4 * cw, 18.25 * ch, 3.2 * cw, 0.7 * ch);
+    ctx.fillStyle = "rgba(7, 11, 18, 0.85)";
+    ctx.fillRect(7.35 * cw, 18.2 * ch, 3.3 * cw, 0.72 * ch);
     ctx.fillStyle = "#fde047";
     ctx.font = "bold 9px monospace";
     ctx.textAlign = "center";
-    ctx.fillText("KILL-ZONE", 9 * cw, 18.75 * ch);
+    ctx.fillText("KILL-ZONE", 9 * cw, 18.72 * ch);
 
     // 4. 5.5-Tile Aggro Pull Vectors & Dual-Tower Crossfire Beams
     const activeAnchor = units.find((u) => u.team === "blue" && u.anchoredKillZone);
@@ -511,7 +512,7 @@ export default function ExodusArenaPage() {
         .forEach((u) => {
           ctx.save();
           ctx.strokeStyle = "#fb7185";
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 2.2;
           ctx.setLineDash([5, 4]);
           ctx.beginPath();
           ctx.moveTo(u.x * cw, u.y * ch);
@@ -524,7 +525,7 @@ export default function ExodusArenaPage() {
     beams.forEach((b) => {
       ctx.save();
       ctx.strokeStyle = b.color;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.2;
       ctx.setLineDash([4, 3]);
       ctx.beginPath();
       ctx.moveTo(b.x1 * cw, b.y1 * ch);
@@ -533,60 +534,77 @@ export default function ExodusArenaPage() {
       ctx.restore();
     });
 
-    // 5. Castle Turret Towers
+    // 5. Large Castle Bastion Towers matching video_1.mp4
     towers.forEach((t) => {
       const tx = t.x * cw;
       const ty = t.y * ch;
-      const size = t.kind === "king" ? 28 : 24;
+      const size = t.kind === "king" ? 46 : 38;
+      const half = size / 2;
 
-      // HP bar
+      // HP Bar
       ctx.fillStyle = "#090d16";
-      ctx.fillRect(tx - 14, ty - size / 2 - 7, 28, 4);
+      ctx.fillRect(tx - half, ty - half - 9, size, 5);
       ctx.fillStyle = t.team === "red" ? "#f43f5e" : "#38bdf8";
-      ctx.fillRect(tx - 13, ty - size / 2 - 6, 26 * Math.max(0, t.hp / t.maxHp), 2);
+      ctx.fillRect(tx - half + 1, ty - half - 8, (size - 2) * Math.max(0, t.hp / t.maxHp), 3);
 
-      // Castle body
-      ctx.fillStyle = t.team === "red" ? "#dc2626" : "#2563eb";
+      // Outer stone base
+      ctx.fillStyle = "#334155";
+      ctx.beginPath();
+      ctx.roundRect(tx - half - 2, ty - half - 2, size + 4, size + 4, 6);
+      ctx.fill();
+
+      // Colored roof body
+      ctx.fillStyle = t.team === "red" ? "#e11d48" : "#2563eb";
       ctx.strokeStyle = t.team === "red" ? "#fda4af" : "#93c5fd";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(tx - size / 2, ty - size / 2, size, size, 4);
+      ctx.roundRect(tx - half, ty - half, size, size, 5);
       ctx.fill();
       ctx.stroke();
 
-      // Inner turret battlement icon
-      ctx.fillStyle = "#fef08a";
-      ctx.fillRect(tx - 6, ty - 4, 12, 9);
-      ctx.fillRect(tx - 6, ty - 7, 3, 3);
-      ctx.fillRect(tx - 1.5, ty - 7, 3, 3);
-      ctx.fillRect(tx + 3, ty - 7, 3, 3);
+      // 4 Corner stone turrets
+      ctx.fillStyle = "#94a3b8";
+      const tur = 7;
+      ctx.fillRect(tx - half - 2, ty - half - 2, tur, tur);
+      ctx.fillRect(tx + half - tur + 2, ty - half - 2, tur, tur);
+      ctx.fillRect(tx - half - 2, ty + half - tur + 2, tur, tur);
+      ctx.fillRect(tx + half - tur + 2, ty + half - tur + 2, tur, tur);
+
+      // Center Crown (King) or Shield (Princess)
+      ctx.fillStyle = "#fde047";
+      ctx.font = t.kind === "king" ? "bold 20px sans-serif" : "bold 16px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(t.kind === "king" ? "👑" : "🛡️", tx, ty + 1);
     });
 
-    // 6. Active Units
+    // 6. Large Circular Troop Tokens with Weapon/Class Emblems
     units.forEach((u) => {
       const ux = u.x * cw;
       const uy = u.y * ch;
+      const rad = u.card.id === "giant" ? 16 : 13;
 
-      // HP bar
+      // HP Bar
       ctx.fillStyle = "#090d16";
-      ctx.fillRect(ux - 11, uy - 16, 22, 3.5);
+      ctx.fillRect(ux - rad, uy - rad - 7, rad * 2, 4);
       ctx.fillStyle = u.team === "red" ? "#fb7185" : "#34d399";
-      ctx.fillRect(ux - 10.5, uy - 15.5, 21 * Math.max(0, u.hp / u.maxHp), 2.5);
+      ctx.fillRect(ux - rad + 1, uy - rad - 6, (rad * 2 - 2) * Math.max(0, u.hp / u.maxHp), 2.5);
 
-      // Circle badge
-      ctx.fillStyle = u.team === "red" ? "#e11d48" : "#0284c7";
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 1.8;
+      // Token Circle
+      ctx.fillStyle = u.team === "red" ? "#be123c" : "#0369a1";
+      ctx.strokeStyle = u.team === "red" ? "#fda4af" : "#7dd3fc";
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.arc(ux, uy, 10, 0, Math.PI * 2);
+      ctx.arc(ux, uy, rad, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
+      // Emblem Glyph
       ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 8px sans-serif";
+      ctx.font = u.card.id === "giant" ? "15px sans-serif" : "12px sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(u.card.name.slice(0, 2).toUpperCase(), ux, uy + 0.5);
+      ctx.fillText(u.card.glyph, ux, uy + 0.5);
     });
   }, [towers, units, beams, showHeatmap, showVectors, policy]);
 
