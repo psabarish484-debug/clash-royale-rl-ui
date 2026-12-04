@@ -68,14 +68,14 @@ interface LogEntry {
 }
 
 const DECK: CardDef[] = [
-  { id: "knight", name: "Knight", cost: 3, type: "troop", hp: 1100, dmg: 100, speed: 1.0, range: 1.3, role: "kiter" },
-  { id: "archers", name: "Archers", cost: 3, type: "troop", hp: 420, dmg: 85, speed: 1.1, range: 5.2, role: "dps" },
-  { id: "cannon", name: "Cannon", cost: 3, type: "building", hp: 880, dmg: 115, speed: 0, range: 5.5, role: "kiter" },
   { id: "skeletons", name: "Skeletons", cost: 1, type: "troop", hp: 240, dmg: 75, speed: 1.3, range: 1.1, role: "kiter" },
-  { id: "zap", name: "Zap", cost: 2, type: "spell", hp: 1, dmg: 140, speed: 0, range: 2.5, role: "spell" },
-  { id: "giant", name: "Giant", cost: 5, type: "troop", hp: 2500, dmg: 145, speed: 0.85, range: 1.3, role: "tank" },
+  { id: "cannon", name: "Cannon", cost: 3, type: "building", hp: 880, dmg: 115, speed: 0, range: 5.5, role: "kiter" },
   { id: "musketeer", name: "Musketeer", cost: 4, type: "troop", hp: 640, dmg: 135, speed: 1.1, range: 6.0, role: "dps" },
   { id: "fireball", name: "Fireball", cost: 4, type: "spell", hp: 1, dmg: 380, speed: 0, range: 2.6, role: "spell" },
+  { id: "knight", name: "Knight", cost: 3, type: "troop", hp: 1100, dmg: 100, speed: 1.0, range: 1.3, role: "kiter" },
+  { id: "archers", name: "Archers", cost: 3, type: "troop", hp: 420, dmg: 85, speed: 1.1, range: 5.2, role: "dps" },
+  { id: "zap", name: "Zap", cost: 2, type: "spell", hp: 1, dmg: 140, speed: 0, range: 2.5, role: "spell" },
+  { id: "giant", name: "Giant", cost: 5, type: "troop", hp: 2500, dmg: 145, speed: 0.85, range: 1.3, role: "tank" },
 ];
 
 const REPO_FILES: Record<string, string> = {
@@ -132,7 +132,6 @@ const INITIAL_TOWERS = (): Tower[] => [
   { id: "blue-right", team: "blue", kind: "princess", x: 14.5, y: 25.5, hp: 2500, maxHp: 2500, range: 7.5 },
 ];
 
-// Enforce strict bridge-only river crossing (water tiles at y in [15, 17] outside x in [2..5] or [13..16] are impassable)
 function moveTowardWithBridge(u: Unit, destX: number, destY: number, stepDist: number) {
   let targetX = destX;
   let targetY = destY;
@@ -147,11 +146,9 @@ function moveTowardWithBridge(u: Unit, destX: number, destY: number, stepDist: n
     const onBridgeColumn = (u.x >= 2.3 && u.x <= 4.7) || (u.x >= 13.3 && u.x <= 15.7);
 
     if (!onBridgeColumn) {
-      // Walk to bridge entrance first before crossing water
       targetX = bridgeX;
       targetY = needsCrossSouth ? 14.5 : 17.5;
     } else {
-      // Cross straight over the wooden bridge planks
       targetX = bridgeX;
       targetY = needsCrossSouth ? 17.4 : 14.6;
     }
@@ -160,10 +157,9 @@ function moveTowardWithBridge(u: Unit, destX: number, destY: number, stepDist: n
   const dist = Math.hypot(targetX - u.x, targetY - u.y);
   if (dist > 0.05) {
     const angle = Math.atan2(targetY - u.y, targetX - u.x);
-    let nx = u.x + Math.cos(angle) * stepDist;
+    const nx = u.x + Math.cos(angle) * stepDist;
     let ny = u.y + Math.sin(angle) * stepDist;
 
-    // Hard water collision guard: never allow stepping into river water off the two bridges
     const inRiverBand = ny > 14.85 && ny < 17.15;
     const onLeftBridge = nx >= 2.2 && nx <= 4.8;
     const onRightBridge = nx >= 13.2 && nx <= 15.8;
@@ -185,25 +181,25 @@ export default function ExodusArenaPage() {
   const [showVectors, setShowVectors] = useState<boolean>(true);
   const [metricMode, setMetricMode] = useState<"winrate" | "pulls">("winrate");
 
-  const [matchSeconds, setMatchSeconds] = useState<number>(176); // 02:56
-  const [elixir, setElixir] = useState<number>(2.5);
-  const [hand, setHand] = useState<CardDef[]>([DECK[4], DECK[5], DECK[6], DECK[7]]);
-  const [nextCard, setNextCard] = useState<CardDef>(DECK[0]);
-  const [deckIndex, setDeckIndex] = useState<number>(1);
+  const [matchSeconds, setMatchSeconds] = useState<number>(154); // 02:34
+  const [elixir, setElixir] = useState<number>(2.0);
+  const [hand, setHand] = useState<CardDef[]>([DECK[0], DECK[1], DECK[2], DECK[3]]);
+  const [nextCard, setNextCard] = useState<CardDef>(DECK[4]);
+  const [deckIndex, setDeckIndex] = useState<number>(5);
 
   const [towers, setTowers] = useState<Tower[]>(INITIAL_TOWERS);
   const [units, setUnits] = useState<Unit[]>([]);
   const [beams, setBeams] = useState<Beam[]>([]);
   const [kiteBanner, setKiteBanner] = useState<boolean>(true);
-  const [centerPulls, setCenterPulls] = useState<number>(17);
+  const [centerPulls, setCenterPulls] = useState<number>(19);
   const [logits, setLogits] = useState<number[]>([0.8, 0.8, 0.8, 0.8, 96.8]);
   const [actionLabel, setActionLabel] = useState<string>("WAIT (Hold Elixir)");
   const [logs, setLogs] = useState<LogEntry[]>([
-    { time: "02:38", text: "Enemy Giant kited 5.5 tiles into dual-tower crossfire!", highlight: true },
-    { time: "02:39", text: "EXODUS played Skeletons in Center Kill-Zone (9.0, 20.5)!", highlight: true },
-    { time: "02:41", text: "EXODUS played Knight in Center Kill-Zone (9.0, 20.5)!", highlight: true },
-    { time: "02:42", text: "Red Bot deployed Archers at (3.5, 13.5)", highlight: false },
-    { time: "02:43", text: "EXODUS played Zap in Center Kill-Zone (9.0, 20.5)!", highlight: true },
+    { time: "02:30", text: "Enemy Giant kited 5.5 tiles into dual-tower crossfire!", highlight: true },
+    { time: "02:31", text: "EXODUS played Knight in Center Kill-Zone (9.0, 20.5)!", highlight: true },
+    { time: "02:32", text: "Red Bot deployed Archers at (3.5, 13.5)", highlight: false },
+    { time: "02:32", text: "Red Bot deployed Giant at (14.5, 13.5)", highlight: false },
+    { time: "02:34", text: "EXODUS played Zap in Center Kill-Zone (9.0, 20.5)!", highlight: true },
   ]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -234,9 +230,9 @@ export default function ExodusArenaPage() {
     const musk = DECK.find((c) => c.id === "musketeer")!;
     const arch = DECK.find((c) => c.id === "archers")!;
     const newUnits: Unit[] = [
-      { id: unitSeq.current++, team: "red", card: giant, x: bx, y: 14.2, hp: giant.hp, maxHp: giant.hp, anchoredKillZone: false, pulledToCenter: true },
-      { id: unitSeq.current++, team: "red", card: musk, x: bx - 0.5, y: 13.3, hp: musk.hp, maxHp: musk.hp, anchoredKillZone: false, pulledToCenter: true },
-      { id: unitSeq.current++, team: "red", card: arch, x: bx + 0.5, y: 13.5, hp: arch.hp, maxHp: arch.hp, anchoredKillZone: false, pulledToCenter: true },
+      { id: unitSeq.current++, team: "red", card: giant, x: bx, y: 14.0, hp: giant.hp, maxHp: giant.hp, anchoredKillZone: false, pulledToCenter: true },
+      { id: unitSeq.current++, team: "red", card: musk, x: bx - 0.5, y: 13.2, hp: musk.hp, maxHp: musk.hp, anchoredKillZone: false, pulledToCenter: true },
+      { id: unitSeq.current++, team: "red", card: arch, x: bx + 0.5, y: 13.4, hp: arch.hp, maxHp: arch.hp, anchoredKillZone: false, pulledToCenter: true },
     ];
     setUnits((prev) => [...prev, ...newUnits]);
     addLog(`Red Bot deployed Giant + Musketeer + Archers at (${bx}, 13.5)`, false);
@@ -259,15 +255,14 @@ export default function ExodusArenaPage() {
     lastRedPush.current = 8.5;
   };
 
-  // Seed initial state matching 00:00 of video_1.mp4 (units already crossed right bridge onto Blue side)
   useEffect(() => {
     const cannon = DECK.find((c) => c.id === "cannon")!;
     const giant = DECK.find((c) => c.id === "giant")!;
     const arch = DECK.find((c) => c.id === "archers")!;
     setUnits([
       { id: unitSeq.current++, team: "blue", card: cannon, x: 9.0, y: 20.5, hp: cannon.hp, maxHp: cannon.hp, anchoredKillZone: true, pulledToCenter: false },
-      { id: unitSeq.current++, team: "red", card: giant, x: 13.4, y: 18.2, hp: giant.hp * 0.72, maxHp: giant.hp, anchoredKillZone: false, pulledToCenter: true },
-      { id: unitSeq.current++, team: "red", card: arch, x: 14.3, y: 17.6, hp: arch.hp * 0.68, maxHp: arch.hp, anchoredKillZone: false, pulledToCenter: true },
+      { id: unitSeq.current++, team: "red", card: giant, x: 13.2, y: 18.4, hp: giant.hp * 0.72, maxHp: giant.hp, anchoredKillZone: false, pulledToCenter: true },
+      { id: unitSeq.current++, team: "red", card: arch, x: 14.2, y: 17.8, hp: arch.hp * 0.68, maxHp: arch.hp, anchoredKillZone: false, pulledToCenter: true },
     ]);
   }, []);
 
@@ -440,7 +435,6 @@ export default function ExodusArenaPage() {
             u.pulledToCenter = true;
             const dist = Math.hypot(anchor.x - u.x, anchor.y - u.y);
             if (dist > 1.3) {
-              // Bridge-enforced pathfinding: crosses right bridge planks first, then kites diagonally into Kill-Zone
               moveTowardWithBridge(u, anchor.x, anchor.y, u.card.speed * 0.18);
             } else {
               anchor.hp -= u.card.dmg * 0.22;
@@ -483,17 +477,16 @@ export default function ExodusArenaPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paused, policy, elixir, hand, nextCard, deckIndex, matchSeconds]);
 
-  // Pure Vector HTML5 Canvas Renderer matching video_1.mp4 100%
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const W = canvas.width; // 360
-    const H = canvas.height; // 640
-    const cw = W / 18; // 20px
-    const ch = H / 32; // 20px
+    const W = canvas.width;
+    const H = canvas.height;
+    const cw = W / 18;
+    const ch = H / 32;
 
     ctx.clearRect(0, 0, W, H);
 
@@ -521,12 +514,12 @@ export default function ExodusArenaPage() {
 
     // 2. Neural Tile Heatmap Glow
     if (showHeatmap && policy === "final") {
-      const grad = ctx.createRadialGradient(9 * cw, 20.5 * ch, 6, 9 * cw, 20.5 * ch, 60);
+      const grad = ctx.createRadialGradient(9 * cw, 20.5 * ch, 6, 9 * cw, 20.5 * ch, 58);
       grad.addColorStop(0, "rgba(251, 191, 36, 0.38)");
       grad.addColorStop(1, "rgba(251, 191, 36, 0)");
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(9 * cw, 20.5 * ch, 60, 0, Math.PI * 2);
+      ctx.arc(9 * cw, 20.5 * ch, 58, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -577,26 +570,23 @@ export default function ExodusArenaPage() {
       ctx.restore();
     });
 
-    // 5. Crisp Vector Stone Castle Towers matching video_1.mp4
+    // 5. Crisp Vector Stone Castle Towers
     towers.forEach((t) => {
       const tx = t.x * cw;
       const ty = t.y * ch;
-      const size = t.kind === "king" ? 46 : 38;
+      const size = t.kind === "king" ? 44 : 36;
       const half = size / 2;
 
-      // HP Bar
       ctx.fillStyle = "#090d16";
       ctx.fillRect(tx - half, ty - half - 9, size, 5);
       ctx.fillStyle = t.team === "red" ? "#f43f5e" : "#38bdf8";
       ctx.fillRect(tx - half + 1, ty - half - 8, (size - 2) * Math.max(0, t.hp / t.maxHp), 3);
 
-      // Outer stone base
       ctx.fillStyle = "#475569";
       ctx.beginPath();
       ctx.roundRect(tx - half - 2, ty - half - 2, size + 4, size + 4, 6);
       ctx.fill();
 
-      // Colored roof body
       ctx.fillStyle = t.team === "red" ? "#ef4444" : "#3b82f6";
       ctx.strokeStyle = t.team === "red" ? "#fecaca" : "#bfdbfe";
       ctx.lineWidth = 2;
@@ -605,28 +595,26 @@ export default function ExodusArenaPage() {
       ctx.fill();
       ctx.stroke();
 
-      // 4 Corner stone turrets
       ctx.fillStyle = "#cbd5e1";
-      const tur = 7;
+      const tur = 6.5;
       ctx.fillRect(tx - half - 2, ty - half - 2, tur, tur);
       ctx.fillRect(tx + half - tur + 2, ty - half - 2, tur, tur);
       ctx.fillRect(tx - half - 2, ty + half - tur + 2, tur, tur);
       ctx.fillRect(tx + half - tur + 2, ty + half - tur + 2, tur, tur);
 
-      // Vector Crown (King) or Vector Shield (Princess)
       ctx.save();
       if (t.kind === "king") {
         ctx.fillStyle = "#facc15";
         ctx.strokeStyle = "#854d0e";
         ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.moveTo(tx - 10, ty + 7);
-        ctx.lineTo(tx - 11, ty - 5);
-        ctx.lineTo(tx - 5, ty + 1);
-        ctx.lineTo(tx, ty - 8);
-        ctx.lineTo(tx + 5, ty + 1);
-        ctx.lineTo(tx + 11, ty - 5);
-        ctx.lineTo(tx + 10, ty + 7);
+        ctx.moveTo(tx - 9, ty + 6);
+        ctx.lineTo(tx - 10, ty - 5);
+        ctx.lineTo(tx - 4.5, ty + 1);
+        ctx.lineTo(tx, ty - 7);
+        ctx.lineTo(tx + 4.5, ty + 1);
+        ctx.lineTo(tx + 10, ty - 5);
+        ctx.lineTo(tx + 9, ty + 6);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
@@ -635,11 +623,11 @@ export default function ExodusArenaPage() {
         ctx.strokeStyle = t.team === "red" ? "#991b1b" : "#1e3a8a";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.moveTo(tx - 7, ty - 7);
-        ctx.lineTo(tx + 7, ty - 7);
-        ctx.lineTo(tx + 7, ty + 1);
-        ctx.quadraticCurveTo(tx, ty + 9, tx, ty + 9);
-        ctx.quadraticCurveTo(tx, ty + 9, tx - 7, ty + 1);
+        ctx.moveTo(tx - 6.5, ty - 6.5);
+        ctx.lineTo(tx + 6.5, ty - 6.5);
+        ctx.lineTo(tx + 6.5, ty + 1);
+        ctx.quadraticCurveTo(tx, ty + 8.5, tx, ty + 8.5);
+        ctx.quadraticCurveTo(tx, ty + 8.5, tx - 6.5, ty + 1);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
@@ -647,19 +635,17 @@ export default function ExodusArenaPage() {
       ctx.restore();
     });
 
-    // 6. Crisp Vector Troop Medallions matching video_1.mp4
+    // 6. Crisp Vector Troop Medallions
     units.forEach((u) => {
       const ux = u.x * cw;
       const uy = u.y * ch;
-      const rad = u.card.id === "giant" ? 16 : 13;
+      const rad = u.card.id === "giant" ? 15 : 12.5;
 
-      // HP Bar
       ctx.fillStyle = "#090d16";
       ctx.fillRect(ux - rad, uy - rad - 7, rad * 2, 4);
       ctx.fillStyle = u.team === "red" ? "#fb7185" : "#34d399";
       ctx.fillRect(ux - rad + 1, uy - rad - 6, (rad * 2 - 2) * Math.max(0, u.hp / u.maxHp), 2.5);
 
-      // Medallion Circle
       ctx.fillStyle = u.team === "red" ? "#e11d48" : "#0284c7";
       ctx.strokeStyle = u.team === "red" ? "#fecdd3" : "#bae6fd";
       ctx.lineWidth = 2.2;
@@ -668,44 +654,38 @@ export default function ExodusArenaPage() {
       ctx.fill();
       ctx.stroke();
 
-      // Vector Weapon / Class Icon
       ctx.save();
       ctx.strokeStyle = "#ffffff";
-      ctx.fillStyle = "#ffffff";
       ctx.lineWidth = 1.8;
       if (u.card.id === "giant") {
-        // Shield icon
         ctx.beginPath();
-        ctx.moveTo(ux - 6, uy - 6);
-        ctx.lineTo(ux + 6, uy - 6);
-        ctx.lineTo(ux + 6, uy + 1);
-        ctx.lineTo(ux, uy + 7);
-        ctx.lineTo(ux - 6, uy + 1);
+        ctx.moveTo(ux - 5.5, uy - 5.5);
+        ctx.lineTo(ux + 5.5, uy - 5.5);
+        ctx.lineTo(ux + 5.5, uy + 1);
+        ctx.lineTo(ux, uy + 6.5);
+        ctx.lineTo(ux - 5.5, uy + 1);
         ctx.closePath();
         ctx.stroke();
       } else if (u.card.id === "cannon") {
-        // Crosshair / Cannon wheel
         ctx.beginPath();
-        ctx.arc(ux, uy, 5, 0, Math.PI * 2);
-        ctx.moveTo(ux - 8, uy);
-        ctx.lineTo(ux + 8, uy);
-        ctx.moveTo(ux, uy - 8);
-        ctx.lineTo(ux, uy + 8);
+        ctx.arc(ux, uy, 4.5, 0, Math.PI * 2);
+        ctx.moveTo(ux - 7.5, uy);
+        ctx.lineTo(ux + 7.5, uy);
+        ctx.moveTo(ux, uy - 7.5);
+        ctx.lineTo(ux, uy + 7.5);
         ctx.stroke();
       } else if (u.card.id === "archers" || u.card.id === "musketeer") {
-        // Bow & Arrow
         ctx.beginPath();
-        ctx.arc(ux - 2, uy, 6, -Math.PI / 2, Math.PI / 2);
-        ctx.moveTo(ux - 5, uy);
-        ctx.lineTo(ux + 7, uy);
+        ctx.arc(ux - 2, uy, 5.5, -Math.PI / 2, Math.PI / 2);
+        ctx.moveTo(ux - 4.5, uy);
+        ctx.lineTo(ux + 6.5, uy);
         ctx.stroke();
       } else {
-        // Crossed Swords (Knight / Skeletons)
         ctx.beginPath();
-        ctx.moveTo(ux - 5, uy - 5);
-        ctx.lineTo(ux + 5, uy + 5);
-        ctx.moveTo(ux + 5, uy - 5);
-        ctx.lineTo(ux - 5, uy + 5);
+        ctx.moveTo(ux - 4.5, uy - 4.5);
+        ctx.lineTo(ux + 4.5, uy + 4.5);
+        ctx.moveTo(ux + 4.5, uy - 4.5);
+        ctx.lineTo(ux - 4.5, uy + 4.5);
         ctx.stroke();
       }
       ctx.restore();
@@ -717,7 +697,7 @@ export default function ExodusArenaPage() {
 
   return (
     <div className="min-h-screen bg-[#070b12] text-slate-100 flex flex-col font-sans">
-      <header className="border-b border-slate-800/90 bg-[#0a0f18] px-4 py-2 flex flex-wrap items-center justify-between gap-3">
+      <header className="border-b border-slate-800/90 bg-[#0a0f18] px-4 py-1.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300 font-bold text-xs tracking-wider">
             EX
@@ -809,19 +789,19 @@ export default function ExodusArenaPage() {
           </div>
         </div>
       ) : (
-        <main className="flex-1 p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 max-w-[1600px] w-full mx-auto">
-          <div className="lg:col-span-3 flex flex-col gap-3">
-            <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-3">
-              <div className="flex items-center justify-between mb-2">
+        <main className="flex-1 p-2.5 grid grid-cols-1 lg:grid-cols-12 gap-2.5 max-w-[1600px] w-full mx-auto">
+          <div className="lg:col-span-3 flex flex-col gap-2.5">
+            <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-2.5">
+              <div className="flex items-center justify-between mb-1.5">
                 <h2 className="text-[11px] font-bold tracking-wider uppercase text-slate-400">Policy Checkpoint</h2>
                 <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                   ACTIVE
                 </span>
               </div>
-              <div className="space-y-2 max-h-[210px] overflow-y-auto pr-1">
+              <div className="space-y-1.5 max-h-[195px] overflow-y-auto pr-1">
                 <button
                   onClick={() => setPolicy("epoch1")}
-                  className={`w-full text-left p-2.5 rounded-lg border transition ${
+                  className={`w-full text-left p-2 rounded-lg border transition ${
                     policy === "epoch1"
                       ? "bg-emerald-500/10 border-emerald-400/70"
                       : "bg-[#111927] border-slate-800 hover:border-slate-700"
@@ -831,14 +811,14 @@ export default function ExodusArenaPage() {
                     <span className="text-slate-200">Epoch 1 (Untrained)</span>
                     <span className="font-mono text-slate-400">WR: 9.4%</span>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-1 leading-snug">
+                  <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
                     Orthogonal random weights (seed=42). Uniform noisy heatmap, uncoordinated bridge drops.
                   </p>
                 </button>
 
                 <button
                   onClick={() => setPolicy("ablation")}
-                  className={`w-full text-left p-2.5 rounded-lg border transition ${
+                  className={`w-full text-left p-2 rounded-lg border transition ${
                     policy === "ablation"
                       ? "bg-amber-500/10 border-amber-400/70"
                       : "bg-[#111927] border-slate-800 hover:border-slate-700"
@@ -848,14 +828,14 @@ export default function ExodusArenaPage() {
                     <span className="text-slate-200">Ablation-Sparse</span>
                     <span className="font-mono text-amber-400">WR: 38.2%</span>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-1 leading-snug">
+                  <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
                     Win/loss terminal reward only. Over-spams bridge without defensive center-pull kiting.
                   </p>
                 </button>
 
                 <button
                   onClick={() => setPolicy("final")}
-                  className={`w-full text-left p-2.5 rounded-lg border transition ${
+                  className={`w-full text-left p-2 rounded-lg border transition ${
                     policy === "final"
                       ? "bg-emerald-500/15 border-emerald-400"
                       : "bg-[#111927] border-slate-800 hover:border-slate-700"
@@ -865,29 +845,29 @@ export default function ExodusArenaPage() {
                     <span className="text-emerald-300">Epoch 100 (EXODUS Final)</span>
                     <span className="font-mono text-emerald-400">WR: 78.6%</span>
                   </div>
-                  <p className="text-[11px] text-slate-300 mt-1 leading-snug">
+                  <p className="text-[11px] text-slate-300 mt-0.5 leading-snug">
                     Shaped center-pull + elixir patience + self-play curriculum. Executes 5.5-tile kiting.
                   </p>
                 </button>
               </div>
             </section>
 
-            <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-3">
-              <h2 className="text-[11px] font-bold tracking-wider uppercase text-slate-400 mb-2">
+            <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-2.5">
+              <h2 className="text-[11px] font-bold tracking-wider uppercase text-slate-400 mb-1.5">
                 Live Simulation Controls
               </h2>
               <button
                 onClick={() => spawnHeavyBridgePush("right")}
-                className="w-full py-2.5 px-3 rounded-lg bg-gradient-to-r from-rose-500 via-orange-500 to-amber-500 hover:brightness-110 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-orange-500/20 transition"
+                className="w-full py-2 px-3 rounded-lg bg-gradient-to-r from-rose-500 via-orange-500 to-amber-500 hover:brightness-110 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-orange-500/20 transition"
               >
                 <Flame className="w-4 h-4" />
                 Spawn Heavy Bridge Push
               </button>
-              <p className="text-[11px] text-slate-400 mt-2 leading-snug">
+              <p className="text-[11px] text-slate-400 mt-1.5 leading-snug">
                 Spawns enemy <span className="text-rose-400 font-medium">Giant + Musketeer + Archers</span> at the bridge so you can observe the policy&apos;s defensive response.
               </p>
 
-              <div className="grid grid-cols-3 gap-1.5 mt-2.5">
+              <div className="grid grid-cols-3 gap-1.5 mt-2">
                 <button
                   onClick={() => setPaused((p) => !p)}
                   className="py-1.5 px-2 rounded-md bg-emerald-600/25 border border-emerald-500/50 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1 hover:bg-emerald-600/35"
@@ -911,7 +891,7 @@ export default function ExodusArenaPage() {
                 </button>
               </div>
 
-              <div className="mt-2.5 pt-2.5 border-t border-slate-800/80 space-y-2 text-xs">
+              <div className="mt-2 pt-2 border-t border-slate-800/80 space-y-1.5 text-xs">
                 <label className="flex items-center justify-between cursor-pointer text-slate-300">
                   <span>Neural Tile Heatmap (`tile_head`)</span>
                   <input
@@ -933,12 +913,12 @@ export default function ExodusArenaPage() {
               </div>
             </section>
 
-            <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-3">
-              <div className="flex items-center justify-between mb-2">
+            <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-2.5">
+              <div className="flex items-center justify-between mb-1.5">
                 <h2 className="text-[11px] font-bold tracking-wider uppercase text-slate-400">Architecture Spec</h2>
                 <span className="text-[11px] font-mono text-cyan-400">seed=42</span>
               </div>
-              <div className="space-y-1.5 text-[11px]">
+              <div className="space-y-1 text-[11px]">
                 <div className="flex justify-between">
                   <span className="text-slate-400">Initialization</span>
                   <span className="font-mono text-slate-200">nn.init.orthogonal_</span>
@@ -963,9 +943,9 @@ export default function ExodusArenaPage() {
             </section>
           </div>
 
-          <div className="lg:col-span-5 flex flex-col gap-3">
-            <div className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-3 flex flex-col items-center">
-              <div className="w-full flex items-center justify-between mb-2 px-1">
+          <div className="lg:col-span-5 flex flex-col gap-2.5">
+            <div className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-2.5 flex flex-col items-center">
+              <div className="w-full flex items-center justify-between mb-1.5 px-1">
                 <div className="flex items-center gap-2">
                   <span className="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-bold">
                     RED BOT
@@ -983,18 +963,18 @@ export default function ExodusArenaPage() {
                 </div>
               </div>
 
-              <div className="relative w-full max-w-[330px] aspect-[18/32] rounded-lg overflow-hidden border-2 border-slate-700/90 shadow-2xl">
+              <div className="relative w-full max-w-[295px] aspect-[18/32] rounded-lg overflow-hidden border-2 border-slate-700/90 shadow-2xl">
                 <canvas ref={canvasRef} width={360} height={640} className="w-full h-full block" />
 
                 {kiteBanner && (
-                  <div className="absolute top-10 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-slate-950/90 border border-emerald-400/70 text-emerald-300 text-[10px] font-bold whitespace-nowrap flex items-center gap-1 shadow-lg">
+                  <div className="absolute top-9 left-1/2 -translate-x-1/2 z-20 px-2.5 py-1 rounded-full bg-slate-950/90 border border-emerald-400/70 text-emerald-300 text-[10px] font-bold whitespace-nowrap flex items-center gap-1 shadow-lg">
                     <Sparkles className="w-3 h-3 text-emerald-400" />
                     5.5-Tile Center-Pull Kiting Activated!
                   </div>
                 )}
               </div>
 
-              <div className="w-full max-w-[330px] flex items-center justify-between text-[10px] text-slate-400 mt-2 font-mono">
+              <div className="w-full max-w-[295px] flex items-center justify-between text-[10px] text-slate-400 mt-1.5 font-mono">
                 <span className="flex items-center gap-1">
                   <span className="w-2 h-2 border border-dashed border-amber-400 inline-block" />
                   Kill-Zone (x=7..10, y=19..22)
@@ -1006,14 +986,14 @@ export default function ExodusArenaPage() {
               </div>
             </div>
 
-            <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-3">
-              <div className="flex items-center justify-between mb-1.5">
+            <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-2.5">
+              <div className="flex items-center justify-between mb-1">
                 <h2 className="text-[11px] font-bold tracking-wider uppercase text-slate-400">
                   Live Decision &amp; Physics Log
                 </h2>
                 <span className="text-[11px] font-mono text-emerald-400">Center-Pulls: {centerPulls}</span>
               </div>
-              <div className="space-y-1 font-mono text-[11px]">
+              <div className="space-y-0.5 font-mono text-[11px]">
                 {logs.map((entry, idx) => (
                   <div key={idx} className={entry.highlight ? "text-emerald-300" : "text-slate-400"}>
                     <span className="text-slate-500">[{entry.time}]</span>{" "}
@@ -1025,14 +1005,14 @@ export default function ExodusArenaPage() {
             </section>
           </div>
 
-          <div className="lg:col-span-4 flex flex-col gap-3">
-            <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-3">
-              <div className="flex items-center justify-between mb-2">
+          <div className="lg:col-span-4 flex flex-col gap-2.5">
+            <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-2.5">
+              <div className="flex items-center justify-between mb-1.5">
                 <h2 className="text-[11px] font-bold tracking-wider uppercase text-slate-400">Active Elixir &amp; Hand</h2>
                 <span className="font-mono text-xs font-bold text-fuchsia-400">{elixir.toFixed(1)} / 10.0</span>
               </div>
 
-              <div className="w-full h-2 bg-slate-900 rounded-full overflow-hidden mb-3 border border-slate-800">
+              <div className="w-full h-2 bg-slate-900 rounded-full overflow-hidden mb-2.5 border border-slate-800">
                 <div
                   style={{ width: `${(elixir / 10) * 100}%` }}
                   className="h-full bg-gradient-to-r from-fuchsia-600 to-pink-400 transition-all duration-200"
@@ -1045,7 +1025,7 @@ export default function ExodusArenaPage() {
                   return (
                     <div
                       key={`${card.id}-${idx}`}
-                      className={`p-2 rounded-lg border flex flex-col items-center justify-between text-center ${
+                      className={`p-1.5 rounded-lg border flex flex-col items-center justify-between text-center ${
                         ready
                           ? "bg-[#131d2e] border-slate-700 text-white"
                           : "bg-[#0a0f18] border-slate-800/70 text-slate-500"
@@ -1066,7 +1046,7 @@ export default function ExodusArenaPage() {
                   );
                 })}
 
-                <div className="p-2 rounded-lg border border-dashed border-cyan-500/40 bg-cyan-950/15 flex flex-col items-center justify-between text-center">
+                <div className="p-1.5 rounded-lg border border-dashed border-cyan-500/40 bg-cyan-950/15 flex flex-col items-center justify-between text-center">
                   <span className="text-[9px] font-bold uppercase tracking-wider text-cyan-400">NEXT</span>
                   <span className="text-[10px] font-semibold text-slate-300 truncate w-full">{nextCard.name}</span>
                   <span className="text-[10px] font-mono text-fuchsia-400">{nextCard.cost}💧</span>
@@ -1074,7 +1054,7 @@ export default function ExodusArenaPage() {
               </div>
             </section>
 
-            <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-3">
+            <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-2.5">
               <div className="flex items-center justify-between mb-1">
                 <div>
                   <h2 className="text-[11px] font-bold tracking-wider uppercase text-slate-300">
@@ -1087,7 +1067,7 @@ export default function ExodusArenaPage() {
                 </span>
               </div>
 
-              <div className="space-y-2 mt-2.5 text-xs">
+              <div className="space-y-1.5 mt-2 text-xs">
                 {hand.map((card, idx) => (
                   <div key={`logit-${idx}`}>
                     <div className="flex justify-between text-[11px] mb-0.5">
@@ -1120,8 +1100,8 @@ export default function ExodusArenaPage() {
               </div>
             </section>
 
-            <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-3 flex-1 flex flex-col justify-between">
-              <div className="flex items-center justify-between mb-2">
+            <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-2.5 flex-1 flex flex-col justify-between">
+              <div className="flex items-center justify-between mb-1.5">
                 <div>
                   <h2 className="text-[11px] font-bold tracking-wider uppercase text-slate-300">
                     Training Rigor &amp; Ablations
@@ -1138,8 +1118,8 @@ export default function ExodusArenaPage() {
                 </select>
               </div>
 
-              <svg viewBox="0 0 300 120" className="w-full h-36 overflow-visible">
-                {[20, 50, 80, 105].map((y, i) => (
+              <svg viewBox="0 0 300 110" className="w-full h-32 overflow-visible">
+                {[18, 46, 74, 98].map((y, i) => (
                   <g key={y}>
                     <line x1="25" y1={y} x2="290" y2={y} stroke="#1e293b" strokeWidth="1" />
                     <text x="0" y={y + 3} fill="#64748b" fontSize="8" fontFamily="monospace">
@@ -1147,17 +1127,17 @@ export default function ExodusArenaPage() {
                     </text>
                   </g>
                 ))}
-                <line x1="25" y1="108" x2="290" y2="108" stroke="#64748b" strokeWidth="1.5" strokeDasharray="3 3" />
-                <line x1="25" y1="95" x2="290" y2="95" stroke="#38bdf8" strokeWidth="1.5" strokeDasharray="3 3" />
-                <path d="M 25 106 Q 140 86, 290 78" fill="none" stroke="#f59e0b" strokeWidth="2" />
-                <path d="M 25 106 Q 130 58, 290 32" fill="none" stroke="#10b981" strokeWidth="2.5" />
+                <line x1="25" y1="100" x2="290" y2="100" stroke="#64748b" strokeWidth="1.5" strokeDasharray="3 3" />
+                <line x1="25" y1="88" x2="290" y2="88" stroke="#38bdf8" strokeWidth="1.5" strokeDasharray="3 3" />
+                <path d="M 25 98 Q 140 80, 290 72" fill="none" stroke="#f59e0b" strokeWidth="2" />
+                <path d="M 25 98 Q 130 54, 290 28" fill="none" stroke="#10b981" strokeWidth="2.5" />
 
-                <text x="25" y="118" fill="#64748b" fontSize="8" fontFamily="monospace">E1</text>
-                <text x="150" y="118" fill="#64748b" fontSize="8" fontFamily="monospace">E50</text>
-                <text x="272" y="118" fill="#64748b" fontSize="8" fontFamily="monospace">E100</text>
+                <text x="25" y="110" fill="#64748b" fontSize="8" fontFamily="monospace">E1</text>
+                <text x="150" y="110" fill="#64748b" fontSize="8" fontFamily="monospace">E50</text>
+                <text x="272" y="110" fill="#64748b" fontSize="8" fontFamily="monospace">E100</text>
               </svg>
 
-              <div className="grid grid-cols-2 gap-1.5 text-[10px] font-mono pt-2 border-t border-slate-800/80">
+              <div className="grid grid-cols-2 gap-1 text-[10px] font-mono pt-1.5 border-t border-slate-800/80">
                 <span className="text-emerald-400">● EXODUS-Final (78.6%)</span>
                 <span className="text-amber-400">● Ablation-Sparse (38.2%)</span>
                 <span className="text-sky-400">● BridgeSpamBase (24.0%)</span>
