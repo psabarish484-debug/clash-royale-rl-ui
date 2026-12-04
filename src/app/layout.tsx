@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Team EXODUS | PS-AI-02 Clash Royale DRL Visualizer",
+  title: "Team EXODUS - Clash Royale DRL Visualizer",
   description: "From-Scratch Deep Reinforcement Learning for Clash Royale (Custom Conv2D + GRU)",
 };
 

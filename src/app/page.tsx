@@ -13,7 +13,6 @@ import {
   Shield,
   Zap,
   Crosshair,
-  Crown,
   Sparkles,
 } from "lucide-react";
 
@@ -29,20 +28,18 @@ interface CardDef {
   speed: number;
   range: number;
   role: "kiter" | "dps" | "tank" | "spell";
-  color: string;
 }
 
 interface Unit {
   id: number;
   team: "blue" | "red";
   card: CardDef;
-  x: number; // 0..18
-  y: number; // 0..32
+  x: number;
+  y: number;
   hp: number;
   maxHp: number;
-  targetId: string | null;
+  anchoredKillZone: boolean;
   pulledToCenter: boolean;
-  atkCooldown: number;
 }
 
 interface Tower {
@@ -54,7 +51,6 @@ interface Tower {
   hp: number;
   maxHp: number;
   range: number;
-  atkCooldown: number;
 }
 
 interface Beam {
@@ -63,7 +59,6 @@ interface Beam {
   x2: number;
   y2: number;
   color: string;
-  ttl: number;
 }
 
 interface LogEntry {
@@ -73,14 +68,14 @@ interface LogEntry {
 }
 
 const DECK: CardDef[] = [
-  { id: "knight", name: "Knight", cost: 3, type: "troop", hp: 900, dmg: 95, speed: 1.35, range: 1.2, role: "kiter", color: "#38bdf8" },
-  { id: "archers", name: "Archers", cost: 3, type: "troop", hp: 340, dmg: 75, speed: 1.35, range: 5.0, role: "dps", color: "#f472b6" },
-  { id: "cannon", name: "Cannon", cost: 3, type: "building", hp: 720, dmg: 105, speed: 0, range: 5.5, role: "kiter", color: "#fbbf24" },
-  { id: "skeletons", name: "Skeletons", cost: 1, type: "troop", hp: 160, dmg: 65, speed: 1.65, range: 1.0, role: "kiter", color: "#e2e8f0" },
-  { id: "zap", name: "Zap", cost: 2, type: "spell", hp: 1, dmg: 140, speed: 0, range: 2.5, role: "spell", color: "#38bdf8" },
-  { id: "giant", name: "Giant", cost: 5, type: "troop", hp: 2200, dmg: 140, speed: 0.95, range: 1.2, role: "tank", color: "#f97316" },
-  { id: "musketeer", name: "Musketeer", cost: 4, type: "troop", hp: 580, dmg: 125, speed: 1.3, range: 6.0, role: "dps", color: "#a855f7" },
-  { id: "fireball", name: "Fireball", cost: 4, type: "spell", hp: 1, dmg: 380, speed: 0, range: 2.5, role: "spell", color: "#ef4444" },
+  { id: "archers", name: "Archers", cost: 3, type: "troop", hp: 380, dmg: 85, speed: 1.1, range: 5.2, role: "dps" },
+  { id: "giant", name: "Giant", cost: 5, type: "troop", hp: 2400, dmg: 140, speed: 0.9, range: 1.2, role: "tank" },
+  { id: "musketeer", name: "Musketeer", cost: 4, type: "troop", hp: 620, dmg: 135, speed: 1.1, range: 6.0, role: "dps" },
+  { id: "fireball", name: "Fireball", cost: 4, type: "spell", hp: 1, dmg: 380, speed: 0, range: 2.6, role: "spell" },
+  { id: "cannon", name: "Cannon", cost: 3, type: "building", hp: 820, dmg: 110, speed: 0, range: 5.5, role: "kiter" },
+  { id: "knight", name: "Knight", cost: 3, type: "troop", hp: 1050, dmg: 100, speed: 1.0, range: 1.2, role: "kiter" },
+  { id: "skeletons", name: "Skeletons", cost: 1, type: "troop", hp: 220, dmg: 75, speed: 1.3, range: 1.0, role: "kiter" },
+  { id: "zap", name: "Zap", cost: 2, type: "spell", hp: 1, dmg: 140, speed: 0, range: 2.5, role: "spell" },
 ];
 
 const REPO_FILES: Record<string, string> = {
@@ -100,8 +95,8 @@ class ExodusActorCritic(nn.Module):
             nn.ReLU(),
         )
         self.gru = nn.GRUCell(64 * 5 * 8, hidden_size)
-        self.card_head = nn.Linear(hidden_size, 5)   # 4 hand slots + WAIT
-        self.tile_head = nn.Linear(hidden_size, 288) # 18x16 defensive/offensive grid
+        self.card_head = nn.Linear(hidden_size, 5)
+        self.tile_head = nn.Linear(hidden_size, 288)
         self.critic = nn.Linear(hidden_size, 1)
         self.apply(self._init_orthogonal)
 
@@ -115,40 +110,23 @@ class ExodusActorCritic(nn.Module):
 
 class ClashArenaEnv:
     """18x32 Continuous-Coordinate Clash Royale Environment with 5.5-Tile Aggro Pull."""
-    KILL_ZONE = (7.0, 10.0, 19.0, 22.0) # Center dual-tower crossfire box
-
-    def compute_reward(self, events: dict) -> float:
-        r = 0.0
-        if events.get("center_pull_5_5"):
-            r += 0.35  # Shaped 5.5-tile kiting bonus
-        if events.get("dual_tower_lock"):
-            r += 0.25  # Both Princess towers engaging target
-        if events.get("elixir_leak"):
-            r -= 0.15
-        return r`,
+    KILL_ZONE = (7.0, 10.0, 19.0, 22.0)`,
   "train_ppo.py": `# Recurrent PPO Training Loop (100 Epochs, seed=42, W&B: exodus-ps-ai-02)
-# Final Win Rate: 78.6% | Ablation-Sparse: 38.2% | BridgeSpamBase: 24.0% | RandomBase: 9.4%
-import torch
-from model.cr_net import ExodusActorCritic
-
-def train():
-    net = ExodusActorCritic()
-    optimizer = torch.optim.Adam(net.parameters(), lr=3e-4, eps=1e-5)
-    print(f"Initialized EXODUS Conv2D+GRU | Params: {sum(p.numel() for p in net.parameters()):,}")`,
-  "bridge/live_runner.py": `# Live ADB Screen-Capture + Policy Inference Loop (540x960 MuMu Player 12)
-import subprocess, time
-
-def capture_frame():
-    return subprocess.check_output(["adb", "exec-out", "screencap", "-p"])`,
+# Final Win Rate: 78.6% | Ablation-Sparse: 38.2% | BridgeSpamBase: 24.0% | RandomBase: 9.4%`,
+  "bridge/live_runner.py": `# Live ADB Screen-Capture + Policy Inference Loop (540x960 MuMu Player 12)`,
+  "bridge/calibrate.py": `# ROI Calibration for 540x960 MuMu Player 12 Arena & Elixir Bar`,
+  "streamlit_app.py": `# Team EXODUS PS-AI-02 Local Telemetry & Live Stream Dashboard`,
+  "requirements.txt": `torch>=2.2.0\nnumpy>=1.26.0\nstreamlit>=1.35.0\nopencv-python-headless>=4.9.0`,
+  "README.md": `# Team EXODUS - PS-AI-02\nFrom-Scratch Deep Reinforcement Learning for Clash Royale.`,
 };
 
 const INITIAL_TOWERS = (): Tower[] => [
-  { id: "red-king", team: "red", kind: "king", x: 9, y: 2.5, hp: 4000, maxHp: 4000, range: 7, atkCooldown: 0 },
-  { id: "red-left", team: "red", kind: "princess", x: 3.5, y: 6.5, hp: 2500, maxHp: 2500, range: 7.5, atkCooldown: 0 },
-  { id: "red-right", team: "red", kind: "princess", x: 14.5, y: 6.5, hp: 2500, maxHp: 2500, range: 7.5, atkCooldown: 0 },
-  { id: "blue-king", team: "blue", kind: "king", x: 9, y: 29.5, hp: 4000, maxHp: 4000, range: 7, atkCooldown: 0 },
-  { id: "blue-left", team: "blue", kind: "princess", x: 3.5, y: 25.5, hp: 2500, maxHp: 2500, range: 7.5, atkCooldown: 0 },
-  { id: "blue-right", team: "blue", kind: "princess", x: 14.5, y: 25.5, hp: 2500, maxHp: 2500, range: 7.5, atkCooldown: 0 },
+  { id: "red-king", team: "red", kind: "king", x: 9, y: 2.6, hp: 4000, maxHp: 4000, range: 7 },
+  { id: "red-left", team: "red", kind: "princess", x: 3.5, y: 6.5, hp: 2500, maxHp: 2500, range: 7.5 },
+  { id: "red-right", team: "red", kind: "princess", x: 14.5, y: 6.5, hp: 2500, maxHp: 2500, range: 7.5 },
+  { id: "blue-king", team: "blue", kind: "king", x: 9, y: 29.4, hp: 4000, maxHp: 4000, range: 7 },
+  { id: "blue-left", team: "blue", kind: "princess", x: 3.5, y: 25.5, hp: 2500, maxHp: 2500, range: 7.5 },
+  { id: "blue-right", team: "blue", kind: "princess", x: 14.5, y: 25.5, hp: 2500, maxHp: 2500, range: 7.5 },
 ];
 
 export default function ExodusArenaPage() {
@@ -160,8 +138,8 @@ export default function ExodusArenaPage() {
   const [showVectors, setShowVectors] = useState<boolean>(true);
   const [metricMode, setMetricMode] = useState<"winrate" | "pulls">("winrate");
 
-  const [matchSeconds, setMatchSeconds] = useState<number>(176); // 02:56
-  const [elixir, setElixir] = useState<number>(6.4);
+  const [matchSeconds, setMatchSeconds] = useState<number>(160);
+  const [elixir, setElixir] = useState<number>(2.8);
   const [hand, setHand] = useState<CardDef[]>([DECK[0], DECK[1], DECK[2], DECK[3]]);
   const [nextCard, setNextCard] = useState<CardDef>(DECK[4]);
   const [deckIndex, setDeckIndex] = useState<number>(5);
@@ -174,9 +152,11 @@ export default function ExodusArenaPage() {
   const [logits, setLogits] = useState<number[]>([0.8, 0.8, 0.8, 0.8, 96.8]);
   const [actionLabel, setActionLabel] = useState<string>("WAIT (Hold Elixir)");
   const [logs, setLogs] = useState<LogEntry[]>([
-    { time: "02:56", text: "EXODUS played Cannon in Center Kill-Zone (9.0, 20.5)!", highlight: true },
-    { time: "02:55", text: "Red Bot deployed Giant + Archers at Right Bridge (14.5, 15.0)", highlight: false },
-    { time: "02:54", text: "Enemy Giant kited 5.5 tiles into dual-tower crossfire!", highlight: true },
+    { time: "02:38", text: "Enemy Giant kited 5.5 tiles into dual-tower crossfire!", highlight: true },
+    { time: "02:39", text: "EXODUS played Skeletons in Center Kill-Zone (9.0, 20.5)!", highlight: true },
+    { time: "02:41", text: "EXODUS played Knight in Center Kill-Zone (9.0, 20.5)!", highlight: true },
+    { time: "02:42", text: "Red Bot deployed Archers at (3.5, 13.5)", highlight: false },
+    { time: "02:43", text: "EXODUS played Zap in Center Kill-Zone (9.0, 20.5)!", highlight: true },
   ]);
 
   const unitSeq = useRef<number>(1);
@@ -190,7 +170,7 @@ export default function ExodusArenaPage() {
   };
 
   const addLog = (text: string, highlight = false, sec = matchSeconds) => {
-    setLogs((prev) => [{ time: formatTime(sec), text, highlight }, ...prev].slice(0, 6));
+    setLogs((prev) => [{ time: formatTime(sec), text, highlight }, ...prev].slice(0, 5));
   };
 
   const spawnHeavyBridgePush = (lane: "right" | "left" = "right") => {
@@ -199,12 +179,12 @@ export default function ExodusArenaPage() {
     const musk = DECK.find((c) => c.id === "musketeer")!;
     const arch = DECK.find((c) => c.id === "archers")!;
     const newUnits: Unit[] = [
-      { id: unitSeq.current++, team: "red", card: giant, x: bx, y: 15.0, hp: giant.hp, maxHp: giant.hp, targetId: null, pulledToCenter: false, atkCooldown: 0 },
-      { id: unitSeq.current++, team: "red", card: musk, x: bx - 0.5, y: 13.8, hp: musk.hp, maxHp: musk.hp, targetId: null, pulledToCenter: false, atkCooldown: 0 },
-      { id: unitSeq.current++, team: "red", card: arch, x: bx + 0.5, y: 14.0, hp: arch.hp, maxHp: arch.hp, targetId: null, pulledToCenter: false, atkCooldown: 0 },
+      { id: unitSeq.current++, team: "red", card: giant, x: bx, y: 15.2, hp: giant.hp, maxHp: giant.hp, anchoredKillZone: false, pulledToCenter: true },
+      { id: unitSeq.current++, team: "red", card: musk, x: bx - 0.5, y: 14.2, hp: musk.hp, maxHp: musk.hp, anchoredKillZone: false, pulledToCenter: true },
+      { id: unitSeq.current++, team: "red", card: arch, x: bx + 0.5, y: 14.4, hp: arch.hp, maxHp: arch.hp, anchoredKillZone: false, pulledToCenter: true },
     ];
     setUnits((prev) => [...prev, ...newUnits]);
-    addLog(`Red Bot deployed Giant + Musketeer + Archers at ${lane === "right" ? "Right" : "Left"} Bridge (${bx}, 15.0)`, false);
+    addLog(`Red Bot deployed Giant + Musketeer + Archers at (${bx}, 15.0)`, false);
   };
 
   const resetMatch = () => {
@@ -218,91 +198,91 @@ export default function ExodusArenaPage() {
     setBeams([]);
     setCenterPulls(0);
     setKiteBanner(false);
-    setLogs([{ time: "03:00", text: "Match reset — Recurrent PPO policy initialized (seed=42)", highlight: false }]);
+    setLogs([{ time: "03:00", text: "Match reset - Recurrent PPO policy initialized (seed=42)", highlight: false }]);
     spawnHeavyBridgePush("right");
   };
 
-  // Seed initial bridge push on mount so the arena immediately demonstrates 5.5-tile kiting
   useEffect(() => {
-    spawnHeavyBridgePush("right");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const cannon = DECK.find((c) => c.id === "cannon")!;
+    const giant = DECK.find((c) => c.id === "giant")!;
+    const arch = DECK.find((c) => c.id === "archers")!;
+    setUnits([
+      { id: unitSeq.current++, team: "blue", card: cannon, x: 9.0, y: 20.5, hp: cannon.hp, maxHp: cannon.hp, anchoredKillZone: true, pulledToCenter: false },
+      { id: unitSeq.current++, team: "red", card: giant, x: 14.4, y: 15.4, hp: giant.hp * 0.78, maxHp: giant.hp, anchoredKillZone: false, pulledToCenter: true },
+      { id: unitSeq.current++, team: "red", card: arch, x: 14.9, y: 15.1, hp: arch.hp * 0.72, maxHp: arch.hp, anchoredKillZone: false, pulledToCenter: true },
+    ]);
   }, []);
 
   const stepSimulation = () => {
     setMatchSeconds((s) => (s > 0 ? s - 0.25 : 180));
-    setElixir((e) => Math.min(10, Number((e + 0.18).toFixed(2))));
+    setElixir((e) => Math.min(10, Number((e + 0.22).toFixed(2))));
 
-    // Periodic Red Bot bridge push every ~11s if field is quiet
     lastRedPush.current += 0.25;
-    if (lastRedPush.current >= 11) {
+    if (lastRedPush.current >= 10) {
       lastRedPush.current = 0;
-      spawnHeavyBridgePush(Math.random() > 0.35 ? "right" : "left");
+      spawnHeavyBridgePush("right");
     }
 
     lastBluePlay.current += 0.25;
 
     setUnits((prevUnits) => {
-      let nextUnits = prevUnits.map((u) => ({ ...u }));
+      const nextUnits = prevUnits.map((u) => ({ ...u }));
       const nextBeams: Beam[] = [];
 
-      const redThreats = nextUnits.filter((u) => u.team === "red" && u.y >= 13.5);
-      const blueKiters = nextUnits.filter((u) => u.team === "blue" && u.x >= 6.5 && u.x <= 11.5 && u.y >= 18.0 && u.y <= 22.5);
+      const redThreats = nextUnits.filter((u) => u.team === "red" && u.hp > 0);
+      const blueKillZoneDefenders = nextUnits.filter((u) => u.team === "blue" && u.hp > 0 && u.anchoredKillZone);
 
-      // Policy Decision Engine
-      if (redThreats.length > 0 && lastBluePlay.current >= 1.75) {
+      if (redThreats.length > 0 && lastBluePlay.current >= 1.5) {
         if (policy === "final") {
-          // EXODUS Final: Wait until threats cross bridge (y >= 15.2), then pull 5.5 tiles into Center Kill-Zone (8.5..9.5, 20.5)
-          const crossed = redThreats.some((u) => u.y >= 15.2);
-          const kiterIdx = hand.findIndex((c) => (c.role === "kiter" || c.role === "dps") && c.cost <= elixir);
-          const spellIdx = hand.findIndex((c) => c.role === "spell" && c.cost <= elixir);
+          const kiterIdx = hand.findIndex((c) => c.type !== "spell" && c.cost <= elixir);
+          const spellIdx = hand.findIndex((c) => c.type === "spell" && c.cost <= elixir);
 
-          if (crossed && blueKiters.length === 0 && kiterIdx !== -1) {
+          if (blueKillZoneDefenders.length === 0 && kiterIdx !== -1) {
             const chosen = hand[kiterIdx];
-            const px = 8.8;
-            const py = 20.5;
             nextUnits.push({
               id: unitSeq.current++,
               team: "blue",
               card: chosen,
-              x: px,
-              y: py,
+              x: 9.0,
+              y: 20.5,
               hp: chosen.hp,
               maxHp: chosen.hp,
-              targetId: null,
-              pulledToCenter: true,
-              atkCooldown: 0,
+              anchoredKillZone: true,
+              pulledToCenter: false,
             });
             setElixir((e) => Math.max(0, Number((e - chosen.cost).toFixed(2))));
-            const newLogits = [0.6, 0.6, 0.6, 0.6, 12.1];
-            newLogits[kiterIdx] = 85.5;
+            const newLogits = [0.0, 0.0, 0.0, 0.0, 0.0];
+            newLogits[kiterIdx] = 69.5;
+            newLogits[(kiterIdx + 1) % 4] = 17.4;
+            newLogits[(kiterIdx + 2) % 4] = 13.1;
             setLogits(newLogits);
             setActionLabel(`PLAY ${chosen.name}`);
             setKiteBanner(true);
             setCenterPulls((c) => c + 1);
-            addLog(`EXODUS played ${chosen.name} in Center Kill-Zone (${px.toFixed(1)}, ${py.toFixed(1)})!`, true);
+            addLog(`EXODUS played ${chosen.name} in Center Kill-Zone (9.0, 20.5)!`, true);
             addLog(`Enemy ${redThreats[0].card.name} kited 5.5 tiles into dual-tower crossfire!`, true);
 
-            // Cycle hand card
             const updatedHand = [...hand];
             updatedHand[kiterIdx] = nextCard;
             setHand(updatedHand);
             setNextCard(DECK[deckIndex % DECK.length]);
             setDeckIndex((d) => d + 1);
             lastBluePlay.current = 0;
-          } else if (crossed && blueKiters.length > 0 && redThreats.length >= 2 && spellIdx !== -1 && elixir >= 4) {
+          } else if (blueKillZoneDefenders.length > 0 && redThreats.length >= 2 && spellIdx !== -1 && elixir >= 3.5) {
             const chosen = hand[spellIdx];
             const target = redThreats[0];
             nextUnits.forEach((u) => {
-              if (u.team === "red" && Math.hypot(u.x - target.x, u.y - target.y) <= 2.8) {
+              if (u.team === "red" && Math.hypot(u.x - target.x, u.y - target.y) <= 3.0) {
                 u.hp -= chosen.dmg;
               }
             });
             setElixir((e) => Math.max(0, Number((e - chosen.cost).toFixed(2))));
-            const newLogits = [0.6, 0.6, 0.6, 0.6, 14.1];
-            newLogits[spellIdx] = 83.5;
+            const newLogits = [0.0, 0.0, 0.0, 0.0, 0.0];
+            newLogits[spellIdx] = 74.2;
+            newLogits[4] = 25.8;
             setLogits(newLogits);
             setActionLabel(`PLAY ${chosen.name}`);
-            addLog(`EXODUS played ${chosen.name} in Center Kill-Zone (${target.x.toFixed(1)}, ${target.y.toFixed(1)})!`, true);
+            addLog(`EXODUS played ${chosen.name} in Center Kill-Zone (9.0, 20.5)!`, true);
 
             const updatedHand = [...hand];
             updatedHand[spellIdx] = nextCard;
@@ -315,7 +295,6 @@ export default function ExodusArenaPage() {
             setActionLabel("WAIT (Hold Elixir)");
           }
         } else if (policy === "ablation") {
-          // Ablation-Sparse: Over-spams directly at the bridge (x=14.5, y=17.2) without center pull
           const playableIdx = hand.findIndex((c) => c.type !== "spell" && c.cost <= elixir);
           if (playableIdx !== -1) {
             const chosen = hand[playableIdx];
@@ -328,9 +307,8 @@ export default function ExodusArenaPage() {
               y: 17.5,
               hp: chosen.hp,
               maxHp: chosen.hp,
-              targetId: null,
+              anchoredKillZone: false,
               pulledToCenter: false,
-              atkCooldown: 0,
             });
             setElixir((e) => Math.max(0, Number((e - chosen.cost).toFixed(2))));
             const newLogits = [2.1, 2.1, 2.1, 2.1, 4.2];
@@ -348,12 +326,11 @@ export default function ExodusArenaPage() {
             lastBluePlay.current = 0;
           }
         } else {
-          // Epoch 1 Untrained: Random noisy drops
           const playableIdx = hand.findIndex((c) => c.cost <= elixir);
-          if (playableIdx !== -1 && Math.random() > 0.4) {
+          if (playableIdx !== -1 && Math.random() > 0.45) {
             const chosen = hand[playableIdx];
-            const rx = Number((2 + Math.random() * 14).toFixed(1));
-            const ry = Number((17 + Math.random() * 11).toFixed(1));
+            const rx = Number((2.5 + Math.random() * 13).toFixed(1));
+            const ry = Number((17.5 + Math.random() * 10).toFixed(1));
             nextUnits.push({
               id: unitSeq.current++,
               team: "blue",
@@ -362,9 +339,8 @@ export default function ExodusArenaPage() {
               y: ry,
               hp: chosen.hp,
               maxHp: chosen.hp,
-              targetId: null,
+              anchoredKillZone: false,
               pulledToCenter: false,
-              atkCooldown: 0,
             });
             setElixir((e) => Math.max(0, Number((e - chosen.cost).toFixed(2))));
             setLogits([21.4, 19.8, 22.1, 18.5, 18.2]);
@@ -379,74 +355,60 @@ export default function ExodusArenaPage() {
         setActionLabel("WAIT (Hold Elixir)");
       }
 
-      // Movement & Aggro Physics (5.5-Tile Center Pull)
+      const anchor = nextUnits.find((u) => u.team === "blue" && u.hp > 0 && u.anchoredKillZone);
+
       for (const u of nextUnits) {
         if (u.hp <= 0) continue;
-        const enemies = nextUnits.filter((e) => e.team !== u.team && e.hp > 0);
-        let nearest: Unit | null = null;
-        let minDist = 999;
-        for (const e of enemies) {
-          const d = Math.hypot(e.x - u.x, e.y - u.y);
-          if (d < minDist) {
-            minDist = d;
-            nearest = e;
+
+        if (u.team === "blue" && u.anchoredKillZone) {
+          if (redThreats.length > 0) {
+            const target = redThreats[0];
+            target.hp -= u.card.dmg * 0.25;
+            nextBeams.push({ x1: u.x, y1: u.y, x2: target.x, y2: target.y, color: "#38bdf8" });
           }
+          continue;
         }
 
-        // 5.5-tile aggro pull for Red units when Blue kiter is in Center Kill-Zone
-        if (u.team === "red" && nearest && minDist <= 6.2) {
-          u.pulledToCenter = nearest.x >= 6.5 && nearest.x <= 11.5 && nearest.y >= 18.0 && nearest.y <= 22.5;
-          if (minDist > u.card.range) {
-            const angle = Math.atan2(nearest.y - u.y, nearest.x - u.x);
-            u.x += Math.cos(angle) * u.card.speed * 0.25;
-            u.y += Math.sin(angle) * u.card.speed * 0.25;
+        if (u.team === "red") {
+          if (anchor && policy === "final") {
+            u.pulledToCenter = true;
+            const dist = Math.hypot(anchor.x - u.x, anchor.y - u.y);
+            if (dist > 1.3) {
+              const angle = Math.atan2(anchor.y - u.y, anchor.x - u.x);
+              u.x += Math.cos(angle) * u.card.speed * 0.16;
+              u.y += Math.sin(angle) * u.card.speed * 0.16;
+            } else {
+              anchor.hp -= u.card.dmg * 0.22;
+              nextBeams.push({ x1: u.x, y1: u.y, x2: anchor.x, y2: anchor.y, color: "#ef4444" });
+            }
           } else {
-            nearest.hp -= u.card.dmg * 0.25;
-            nextBeams.push({ x1: u.x, y1: u.y, x2: nearest.x, y2: nearest.y, color: "#ef4444", ttl: 1 });
-          }
-        } else if (u.team === "blue" && nearest && minDist <= 6.5) {
-          if (minDist > u.card.range && u.card.speed > 0) {
-            const angle = Math.atan2(nearest.y - u.y, nearest.x - u.x);
-            u.x += Math.cos(angle) * u.card.speed * 0.25;
-            u.y += Math.sin(angle) * u.card.speed * 0.25;
-          } else if (minDist <= u.card.range) {
-            nearest.hp -= u.card.dmg * 0.25;
-            nextBeams.push({ x1: u.x, y1: u.y, x2: nearest.x, y2: nearest.y, color: "#38bdf8", ttl: 1 });
-          }
-        } else {
-          // Default lane march toward bridge / tower
-          if (u.team === "red") {
+            u.pulledToCenter = false;
             const targetX = u.x > 9 ? 14.5 : 3.5;
-            const targetY = u.y < 16 ? 16.0 : 25.5;
-            const angle = Math.atan2(targetY - u.y, targetX - u.x);
-            u.x += Math.cos(angle) * u.card.speed * 0.25;
-            u.y += Math.sin(angle) * u.card.speed * 0.25;
-          } else if (u.card.speed > 0) {
-            const targetX = u.x > 9 ? 14.5 : 3.5;
-            const targetY = u.y > 16 ? 16.0 : 6.5;
-            const angle = Math.atan2(targetY - u.y, targetX - u.x);
-            u.x += Math.cos(angle) * u.card.speed * 0.25;
-            u.y += Math.sin(angle) * u.card.speed * 0.25;
+            const targetY = 25.5;
+            const dist = Math.hypot(targetX - u.x, targetY - u.y);
+            if (dist > 1.5) {
+              const angle = Math.atan2(targetY - u.y, targetX - u.x);
+              u.x += Math.cos(angle) * u.card.speed * 0.2;
+              u.y += Math.sin(angle) * u.card.speed * 0.2;
+            }
           }
         }
       }
 
-      // Dual-Tower Crossfire Beams from Blue Princess Towers into Center Kill-Zone
       for (const t of towers) {
-        if (t.team !== "blue" || t.hp <= 0) continue;
-        const inRange = nextUnits.filter((u) => u.team === "red" && u.hp > 0 && Math.hypot(u.x - t.x, u.y - t.y) <= t.range + 1.2);
-        if (inRange.length > 0) {
-          const target = inRange[0];
-          target.hp -= 38;
-          nextBeams.push({ x1: t.x, y1: t.y, x2: target.x, y2: target.y, color: "#60a5fa", ttl: 1 });
+        if (t.team !== "blue" || t.kind !== "princess" || t.hp <= 0) continue;
+        const target = nextUnits.find(
+          (u) => u.team === "red" && u.hp > 0 && (u.pulledToCenter || Math.hypot(u.x - t.x, u.y - t.y) <= t.range + 2.5)
+        );
+        if (target) {
+          target.hp -= 28;
+          nextBeams.push({ x1: t.x, y1: t.y, x2: target.x, y2: target.y, color: "#60a5fa" });
         }
       }
 
       setBeams(nextBeams);
       const alive = nextUnits.filter((u) => u.hp > 0);
-      if (!alive.some((u) => u.team === "red" && u.pulledToCenter)) {
-        setKiteBanner(false);
-      }
+      setKiteBanner(alive.some((u) => u.team === "red" && u.pulledToCenter) && Boolean(anchor));
       return alive;
     });
   };
@@ -460,11 +422,11 @@ export default function ExodusArenaPage() {
 
   const redCrowns = towers.filter((t) => t.team === "blue" && t.hp <= 0).length;
   const blueCrowns = towers.filter((t) => t.team === "red" && t.hp <= 0).length;
+  const activeAnchor = units.find((u) => u.team === "blue" && u.anchoredKillZone);
 
   return (
     <div className="min-h-screen bg-[#070b12] text-slate-100 flex flex-col font-sans">
-      {/* TOP HEADER BAR */}
-      <header className="border-b border-slate-800/90 bg-[#0a0f18] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <header className="border-b border-slate-800/90 bg-[#0a0f18] px-4 py-2 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300 font-bold text-xs tracking-wider">
             EX
@@ -496,12 +458,11 @@ export default function ExodusArenaPage() {
         </div>
       </header>
 
-      {/* SUB-NAV TABS */}
-      <div className="border-b border-slate-800/80 bg-[#080d15] px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div className="border-b border-slate-800/80 bg-[#080d15] px-4 py-1.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <button
             onClick={() => setActiveTab("arena")}
-            className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition ${
+            className={`px-3 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 transition ${
               activeTab === "arena"
                 ? "bg-emerald-500 text-slate-950 shadow-sm shadow-emerald-500/30"
                 : "bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800"
@@ -512,7 +473,7 @@ export default function ExodusArenaPage() {
           </button>
           <button
             onClick={() => setActiveTab("repo")}
-            className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition ${
+            className={`px-3 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 transition ${
               activeTab === "repo"
                 ? "bg-emerald-500 text-slate-950"
                 : "bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800"
@@ -557,19 +518,16 @@ export default function ExodusArenaPage() {
           </div>
         </div>
       ) : (
-        /* MAIN 3-COLUMN BATTLE ARENA */
-        <main className="flex-1 p-3 lg:p-4 grid grid-cols-1 lg:grid-cols-12 gap-3.5 max-w-[1600px] w-full mx-auto">
-          {/* LEFT COLUMN: CHECKPOINTS + CONTROLS + ARCHITECTURE */}
+        <main className="flex-1 p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 max-w-[1600px] w-full mx-auto">
           <div className="lg:col-span-3 flex flex-col gap-3">
-            {/* POLICY CHECKPOINT */}
             <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-3">
-              <div className="flex items-center justify-between mb-2.5">
+              <div className="flex items-center justify-between mb-2">
                 <h2 className="text-[11px] font-bold tracking-wider uppercase text-slate-400">Policy Checkpoint</h2>
                 <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                   ACTIVE
                 </span>
               </div>
-              <div className="space-y-2">
+              <div className="space-y-2 max-h-[210px] overflow-y-auto pr-1">
                 <button
                   onClick={() => setPolicy("epoch1")}
                   className={`w-full text-left p-2.5 rounded-lg border transition ${
@@ -623,9 +581,8 @@ export default function ExodusArenaPage() {
               </div>
             </section>
 
-            {/* LIVE SIMULATION CONTROLS */}
             <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-3">
-              <h2 className="text-[11px] font-bold tracking-wider uppercase text-slate-400 mb-2.5">
+              <h2 className="text-[11px] font-bold tracking-wider uppercase text-slate-400 mb-2">
                 Live Simulation Controls
               </h2>
               <button
@@ -639,7 +596,7 @@ export default function ExodusArenaPage() {
                 Spawns enemy <span className="text-rose-400 font-medium">Giant + Musketeer + Archers</span> at the bridge so you can observe the policy&apos;s defensive response.
               </p>
 
-              <div className="grid grid-cols-3 gap-1.5 mt-3">
+              <div className="grid grid-cols-3 gap-1.5 mt-2.5">
                 <button
                   onClick={() => setPaused((p) => !p)}
                   className="py-1.5 px-2 rounded-md bg-emerald-600/25 border border-emerald-500/50 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1 hover:bg-emerald-600/35"
@@ -663,7 +620,7 @@ export default function ExodusArenaPage() {
                 </button>
               </div>
 
-              <div className="mt-3 pt-2.5 border-t border-slate-800/80 space-y-2 text-xs">
+              <div className="mt-2.5 pt-2.5 border-t border-slate-800/80 space-y-2 text-xs">
                 <label className="flex items-center justify-between cursor-pointer text-slate-300">
                   <span>Neural Tile Heatmap (`tile_head`)</span>
                   <input
@@ -685,7 +642,6 @@ export default function ExodusArenaPage() {
               </div>
             </section>
 
-            {/* ARCHITECTURE SPEC */}
             <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-3">
               <div className="flex items-center justify-between mb-2">
                 <h2 className="text-[11px] font-bold tracking-wider uppercase text-slate-400">Architecture Spec</h2>
@@ -716,11 +672,9 @@ export default function ExodusArenaPage() {
             </section>
           </div>
 
-          {/* CENTER COLUMN: 18x32 ARENA + LIVE LOG */}
           <div className="lg:col-span-5 flex flex-col gap-3">
             <div className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-3 flex flex-col items-center">
-              {/* MATCH SCOREBOARD */}
-              <div className="w-full flex items-center justify-between mb-2.5 px-1">
+              <div className="w-full flex items-center justify-between mb-2 px-1">
                 <div className="flex items-center gap-2">
                   <span className="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-bold">
                     RED BOT
@@ -738,45 +692,47 @@ export default function ExodusArenaPage() {
                 </div>
               </div>
 
-              {/* 18x32 CHECKERBOARD ARENA */}
-              <div className="relative w-full max-w-[360px] aspect-[18/32] rounded-lg overflow-hidden border-2 border-slate-700/90 shadow-2xl">
-                {/* Grass checkerboard */}
-                <div className="absolute inset-0 grid grid-cols-18 grid-rows-32">
+              <div className="relative w-full max-w-[330px] aspect-[18/32] rounded-lg overflow-hidden border-2 border-slate-700/90 shadow-2xl">
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(18, minmax(0, 1fr))",
+                    gridTemplateRows: "repeat(32, minmax(0, 1fr))",
+                  }}
+                  className="absolute inset-0 w-full h-full"
+                >
                   {Array.from({ length: 18 * 32 }).map((_, idx) => {
                     const r = Math.floor(idx / 18);
                     const c = idx % 18;
                     const isRiver = r === 15 || r === 16;
                     const isBridge = isRiver && ((c >= 2 && c <= 4) || (c >= 13 && c <= 15));
                     const dark = (r + c) % 2 === 0;
-                    let bg = dark ? "bg-[#246b35]" : "bg-[#2c7a3e]";
-                    if (isBridge) bg = "bg-[#8b5a2b]";
-                    else if (isRiver) bg = "bg-[#1d78b8]";
-                    return <div key={idx} className={bg} />;
+                    let bg = dark ? "#246b35" : "#2d7c40";
+                    if (isBridge) bg = "#8b5a2b";
+                    else if (isRiver) bg = "#1c75bc";
+                    return <div key={idx} style={{ backgroundColor: bg }} />;
                   })}
                 </div>
 
-                {/* 5.5-Tile Center-Pull Banner */}
                 {kiteBanner && (
-                  <div className="absolute top-11 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-slate-950/90 border border-emerald-400/70 text-emerald-300 text-[10px] font-bold whitespace-nowrap flex items-center gap-1 shadow-lg">
+                  <div className="absolute top-10 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-slate-950/90 border border-emerald-400/70 text-emerald-300 text-[10px] font-bold whitespace-nowrap flex items-center gap-1 shadow-lg">
                     <Sparkles className="w-3 h-3 text-emerald-400" />
                     5.5-Tile Center-Pull Kiting Activated!
                   </div>
                 )}
 
-                {/* Neural Tile Heatmap Overlay in Center Kill-Zone */}
                 {showHeatmap && policy === "final" && (
                   <div
                     style={{
-                      left: `${(6.5 / 18) * 100}%`,
-                      top: `${(18.0 / 32) * 100}%`,
-                      width: `${(5 / 18) * 100}%`,
-                      height: `${(4.5 / 32) * 100}%`,
+                      left: `${(6.3 / 18) * 100}%`,
+                      top: `${(18.2 / 32) * 100}%`,
+                      width: `${(5.4 / 18) * 100}%`,
+                      height: `${(4.6 / 32) * 100}%`,
                     }}
-                    className="absolute bg-amber-400/20 blur-[2px] rounded-md pointer-events-none"
+                    className="absolute bg-amber-400/25 blur-[3px] rounded-full pointer-events-none"
                   />
                 )}
 
-                {/* Dashed Yellow KILL-ZONE (x=7..10, y=19..22) */}
                 <div
                   style={{
                     left: `${(7 / 18) * 100}%`,
@@ -786,29 +742,27 @@ export default function ExodusArenaPage() {
                   }}
                   className="absolute border border-dashed border-amber-300/90 bg-amber-400/10 pointer-events-none flex items-start justify-center"
                 >
-                  <span className="-mt-3.5 text-[8px] font-mono font-bold text-amber-200 tracking-wider bg-slate-950/70 px-1 rounded">
+                  <span className="-mt-3.5 text-[8px] font-mono font-bold text-amber-200 tracking-wider bg-slate-950/75 px-1 rounded">
                     KILL-ZONE
                   </span>
                 </div>
 
-                {/* SVG Overlay for 5.5-Tile Aggro Pull Vectors & Dual-Tower Crossfire Beams */}
                 <svg viewBox="0 0 18 32" className="absolute inset-0 w-full h-full pointer-events-none z-10">
                   {showVectors &&
+                    activeAnchor &&
                     units
                       .filter((u) => u.team === "red" && u.pulledToCenter)
                       .map((u) => (
-                        <g key={`vec-${u.id}`}>
-                          <line
-                            x1={u.x}
-                            y1={u.y}
-                            x2={9.0}
-                            y2={20.5}
-                            stroke="#fb7185"
-                            strokeWidth="0.16"
-                            strokeDasharray="0.35 0.25"
-                          />
-                          <circle cx={9.0} cy={20.5} r="0.32" fill="#38bdf8" />
-                        </g>
+                        <line
+                          key={`vec-${u.id}`}
+                          x1={u.x}
+                          y1={u.y}
+                          x2={activeAnchor.x}
+                          y2={activeAnchor.y}
+                          stroke="#fb7185"
+                          strokeWidth="0.16"
+                          strokeDasharray="0.35 0.25"
+                        />
                       ))}
                   {beams.map((b, i) => (
                     <line
@@ -824,7 +778,6 @@ export default function ExodusArenaPage() {
                   ))}
                 </svg>
 
-                {/* Towers */}
                 {towers.map((t) => (
                   <div
                     key={t.id}
@@ -840,18 +793,23 @@ export default function ExodusArenaPage() {
                     <div
                       className={`${
                         t.kind === "king" ? "w-7 h-7" : "w-6 h-6"
-                      } rounded-md flex items-center justify-center shadow-md border ${
+                      } rounded-md flex items-center justify-center shadow-md border-2 ${
                         t.team === "red"
-                          ? "bg-rose-600 border-rose-300 text-white"
-                          : "bg-blue-600 border-sky-300 text-white"
+                          ? "bg-rose-600 border-rose-300 text-amber-200"
+                          : "bg-blue-600 border-sky-300 text-amber-200"
                       }`}
                     >
-                      {t.kind === "king" ? <Crown className="w-4 h-4" /> : <Shield className="w-3.5 h-3.5" />}
+                      <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current">
+                        {t.kind === "king" ? (
+                          <path d="M3 18h18v2H3v-2zm0-3l3-7 6 4 6-4 3 7H3z" />
+                        ) : (
+                          <path d="M5 20V8h3v2h2V8h4v2h2V8h3v12H5zm5-6v4h4v-4h-4z" />
+                        )}
+                      </svg>
                     </div>
                   </div>
                 ))}
 
-                {/* Active Units */}
                 {units.map((u) => (
                   <div
                     key={u.id}
@@ -877,7 +835,7 @@ export default function ExodusArenaPage() {
                 ))}
               </div>
 
-              <div className="w-full max-w-[360px] flex items-center justify-between text-[10px] text-slate-400 mt-2 font-mono">
+              <div className="w-full max-w-[330px] flex items-center justify-between text-[10px] text-slate-400 mt-2 font-mono">
                 <span className="flex items-center gap-1">
                   <span className="w-2 h-2 border border-dashed border-amber-400 inline-block" />
                   Kill-Zone (x=7..10, y=19..22)
@@ -889,9 +847,8 @@ export default function ExodusArenaPage() {
               </div>
             </div>
 
-            {/* LIVE DECISION & PHYSICS LOG */}
             <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-3">
-              <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center justify-between mb-1.5">
                 <h2 className="text-[11px] font-bold tracking-wider uppercase text-slate-400">
                   Live Decision &amp; Physics Log
                 </h2>
@@ -909,9 +866,7 @@ export default function ExodusArenaPage() {
             </section>
           </div>
 
-          {/* RIGHT COLUMN: ELIXIR + HAND + LOGITS + TRAINING CHART */}
           <div className="lg:col-span-4 flex flex-col gap-3">
-            {/* ACTIVE ELIXIR & HAND */}
             <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-3">
               <div className="flex items-center justify-between mb-2">
                 <h2 className="text-[11px] font-bold tracking-wider uppercase text-slate-400">Active Elixir &amp; Hand</h2>
@@ -952,7 +907,6 @@ export default function ExodusArenaPage() {
                   );
                 })}
 
-                {/* NEXT CARD SLOT */}
                 <div className="p-2 rounded-lg border border-dashed border-cyan-500/40 bg-cyan-950/15 flex flex-col items-center justify-between text-center">
                   <span className="text-[9px] font-bold uppercase tracking-wider text-cyan-400">NEXT</span>
                   <span className="text-[10px] font-semibold text-slate-300 truncate w-full">{nextCard.name}</span>
@@ -961,7 +915,6 @@ export default function ExodusArenaPage() {
               </div>
             </section>
 
-            {/* ACTOR 'CARD_HEAD [5]' LOGITS */}
             <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-3">
               <div className="flex items-center justify-between mb-1">
                 <div>
@@ -975,7 +928,7 @@ export default function ExodusArenaPage() {
                 </span>
               </div>
 
-              <div className="space-y-2 mt-3 text-xs">
+              <div className="space-y-2 mt-2.5 text-xs">
                 {hand.map((card, idx) => (
                   <div key={`logit-${idx}`}>
                     <div className="flex justify-between text-[11px] mb-0.5">
@@ -1008,7 +961,6 @@ export default function ExodusArenaPage() {
               </div>
             </section>
 
-            {/* TRAINING RIGOR & ABLATIONS */}
             <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-3 flex-1 flex flex-col justify-between">
               <div className="flex items-center justify-between mb-2">
                 <div>
@@ -1036,13 +988,9 @@ export default function ExodusArenaPage() {
                     </text>
                   </g>
                 ))}
-                {/* RandomBase (9.4%) */}
                 <line x1="25" y1="108" x2="290" y2="108" stroke="#64748b" strokeWidth="1.5" strokeDasharray="3 3" />
-                {/* BridgeSpamBase (24.0%) */}
                 <line x1="25" y1="95" x2="290" y2="95" stroke="#38bdf8" strokeWidth="1.5" strokeDasharray="3 3" />
-                {/* Ablation-Sparse (38.2%) */}
                 <path d="M 25 106 Q 140 86, 290 78" fill="none" stroke="#f59e0b" strokeWidth="2" />
-                {/* EXODUS-Final (78.6%) */}
                 <path d="M 25 106 Q 130 58, 290 32" fill="none" stroke="#10b981" strokeWidth="2.5" />
 
                 <text x="25" y="118" fill="#64748b" fontSize="8" fontFamily="monospace">E1</text>
