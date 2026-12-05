@@ -16,7 +16,9 @@ import {
   Sparkles,
   Bot,
   Trophy,
+  MonitorSmartphone,
 } from "lucide-react";
+import MuMuBridgeTab from "@/components/MuMuBridgeTab";
 
 type PolicyId = "epoch1" | "ablation" | "final";
 
@@ -306,7 +308,7 @@ function createSeededState(policy: PolicyId): SimState {
 }
 
 export default function ExodusArenaPage() {
-  const [activeTab, setActiveTab] = useState<"arena" | "repo">("arena");
+  const [activeTab, setActiveTab] = useState<"arena" | "mumu" | "repo">("arena");
   const [selectedFile, setSelectedFile] = useState<string>("model/cr_net.py");
   const [policy, setPolicy] = useState<PolicyId>("final");
   const [paused, setPaused] = useState<boolean>(false);
@@ -1138,6 +1140,17 @@ export default function ExodusArenaPage() {
             Live Battle Arena
           </button>
           <button
+            onClick={() => setActiveTab("mumu")}
+            className={`px-3 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 transition ${
+              activeTab === "mumu"
+                ? "bg-cyan-500 text-slate-950 shadow-sm shadow-cyan-500/30"
+                : "bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800"
+            }`}
+          >
+            <MonitorSmartphone className="w-3.5 h-3.5" />
+            Real Clash Royale App (MuMu 12)
+          </button>
+          <button
             onClick={() => setActiveTab("repo")}
             className={`px-3 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 transition ${
               activeTab === "repo"
@@ -1156,7 +1169,9 @@ export default function ExodusArenaPage() {
         </div>
       </div>
 
-      {activeTab === "repo" ? (
+      {activeTab === "mumu" ? (
+        <MuMuBridgeTab />
+      ) : activeTab === "repo" ? (
         <div className="flex-1 p-4 max-w-6xl w-full mx-auto grid grid-cols-1 md:grid-cols-4 gap-4">
           <div className="bg-[#0d131f] border border-slate-800 rounded-xl p-3 space-y-1.5">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-2 py-1">
