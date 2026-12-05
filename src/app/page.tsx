@@ -14,9 +14,6 @@ import {
   Zap,
   Crosshair,
   Sparkles,
-  Volume2,
-  VolumeX,
-  Crown,
 } from "lucide-react";
 
 type PolicyId = "epoch1" | "ablation" | "final";
@@ -30,9 +27,7 @@ interface CardDef {
   dmg: number;
   speed: number;
   range: number;
-  count: number;
   role: "kiter" | "dps" | "tank" | "spell";
-  accent: string;
 }
 
 interface Unit {
@@ -43,10 +38,6 @@ interface Unit {
   y: number; // 0..32
   hp: number;
   maxHp: number;
-  deployTimer: number; // 1.0s Clash Royale deploy clock
-  stunTimer: number;
-  attackCooldown: number;
-  facingAngle: number;
   lane: "left" | "right" | "center";
   pulledToCenter: boolean;
 }
@@ -60,37 +51,22 @@ interface Tower {
   hp: number;
   maxHp: number;
   range: number;
-  awake: boolean;
-  recoil: number;
 }
 
-interface Projectile {
-  id: number;
-  team: "blue" | "red";
-  kind: "arrow" | "bullet" | "cannonball" | "fireball" | "zap" | "slash";
-  x: number;
-  y: number;
-  tx: number;
-  ty: number;
-  progress: number;
+interface Beam {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
   color: string;
 }
 
-interface EffectRing {
+interface SpellRing {
   x: number;
   y: number;
   maxR: number;
   progress: number;
   color: string;
-  label?: string;
-}
-
-interface FloatingText {
-  x: number;
-  y: number;
-  text: string;
-  color: string;
-  progress: number;
 }
 
 interface LogEntry {
@@ -100,14 +76,14 @@ interface LogEntry {
 }
 
 const DECK: CardDef[] = [
-  { id: "knight", name: "Knight", cost: 3, type: "troop", hp: 1250, dmg: 145, speed: 1.35, range: 1.35, count: 1, role: "kiter", accent: "#f59e0b" },
-  { id: "archers", name: "Archers", cost: 3, type: "troop", hp: 310, dmg: 92, speed: 1.4, range: 5.2, count: 2, role: "dps", accent: "#ec4899" },
-  { id: "cannon", name: "Cannon", cost: 3, type: "building", hp: 920, dmg: 145, speed: 0, range: 5.5, count: 1, role: "kiter", accent: "#94a3b8" },
-  { id: "giant", name: "Giant", cost: 5, type: "troop", hp: 2650, dmg: 195, speed: 1.0, range: 1.45, count: 1, role: "tank", accent: "#ea580c" },
-  { id: "musketeer", name: "Musketeer", cost: 4, type: "troop", hp: 720, dmg: 175, speed: 1.3, range: 6.0, count: 1, role: "dps", accent: "#a855f7" },
-  { id: "skeletons", name: "Skeletons", cost: 1, type: "troop", hp: 110, dmg: 68, speed: 1.75, range: 1.15, count: 3, role: "kiter", accent: "#e2e8f0" },
-  { id: "zap", name: "Zap", cost: 2, type: "spell", hp: 1, dmg: 175, speed: 0, range: 2.6, count: 1, role: "spell", accent: "#38bdf8" },
-  { id: "fireball", name: "Fireball", cost: 4, type: "spell", hp: 1, dmg: 420, speed: 0, range: 2.7, count: 1, role: "spell", accent: "#f97316" },
+  { id: "cannon", name: "Cannon", cost: 3, type: "building", hp: 920, dmg: 130, speed: 0, range: 5.5, role: "kiter" },
+  { id: "giant", name: "Giant", cost: 5, type: "troop", hp: 2450, dmg: 165, speed: 0.95, range: 1.4, role: "tank" },
+  { id: "musketeer", name: "Musketeer", cost: 4, type: "troop", hp: 680, dmg: 145, speed: 1.25, range: 5.8, role: "dps" },
+  { id: "fireball", name: "Fireball", cost: 4, type: "spell", hp: 1, dmg: 420, speed: 0, range: 2.7, role: "spell" },
+  { id: "archers", name: "Archers", cost: 3, type: "troop", hp: 460, dmg: 115, speed: 1.35, range: 5.2, role: "dps" },
+  { id: "skeletons", name: "Skeletons", cost: 1, type: "troop", hp: 320, dmg: 95, speed: 1.5, range: 1.2, role: "kiter" },
+  { id: "knight", name: "Knight", cost: 3, type: "troop", hp: 1180, dmg: 130, speed: 1.25, range: 1.3, role: "kiter" },
+  { id: "zap", name: "Zap", cost: 2, type: "spell", hp: 1, dmg: 180, speed: 0, range: 2.6, role: "spell" },
 ];
 
 const REPO_FILES: Record<string, string> = {
@@ -156,14 +132,15 @@ class ClashArenaEnv:
 };
 
 const INITIAL_TOWERS = (): Tower[] => [
-  { id: "red-king", team: "red", kind: "king", x: 9, y: 2.7, hp: 4200, maxHp: 4200, range: 7.0, awake: false, recoil: 0 },
-  { id: "red-left", team: "red", kind: "princess", x: 3.5, y: 6.5, hp: 2400, maxHp: 2400, range: 7.5, awake: true, recoil: 0 },
-  { id: "red-right", team: "red", kind: "princess", x: 14.5, y: 6.5, hp: 2400, maxHp: 2400, range: 7.5, awake: true, recoil: 0 },
-  { id: "blue-king", team: "blue", kind: "king", x: 9, y: 29.3, hp: 4200, maxHp: 4200, range: 7.0, awake: false, recoil: 0 },
-  { id: "blue-left", team: "blue", kind: "princess", x: 3.5, y: 25.5, hp: 2400, maxHp: 2400, range: 7.5, awake: true, recoil: 0 },
-  { id: "blue-right", team: "blue", kind: "princess", x: 14.5, y: 25.5, hp: 2400, maxHp: 2400, range: 7.5, awake: true, recoil: 0 },
+  { id: "red-king", team: "red", kind: "king", x: 9, y: 2.6, hp: 4000, maxHp: 4000, range: 7.0 },
+  { id: "red-left", team: "red", kind: "princess", x: 3.5, y: 6.5, hp: 2500, maxHp: 2500, range: 7.5 },
+  { id: "red-right", team: "red", kind: "princess", x: 14.5, y: 6.5, hp: 2500, maxHp: 2500, range: 7.5 },
+  { id: "blue-king", team: "blue", kind: "king", x: 9, y: 29.4, hp: 4000, maxHp: 4000, range: 7.0 },
+  { id: "blue-left", team: "blue", kind: "princess", x: 3.5, y: 25.5, hp: 2500, maxHp: 2500, range: 7.5 },
+  { id: "blue-right", team: "blue", kind: "princess", x: 14.5, y: 25.5, hp: 2500, maxHp: 2500, range: 7.5 },
 ];
 
+// Bridge-only river crossing (units never walk on water)
 function moveTowardWithBridge(u: Unit, destX: number, destY: number, stepDist: number) {
   if (u.card.type === "building" || u.card.speed <= 0) return;
 
@@ -176,7 +153,7 @@ function moveTowardWithBridge(u: Unit, destX: number, destY: number, stepDist: n
   if (needsCrossSouth || needsCrossNorth) {
     const preferredBridgeX =
       u.lane === "left" ? 3.5 : u.lane === "right" ? 14.5 : Math.abs(u.x - 3.5) <= Math.abs(u.x - 14.5) ? 3.5 : 14.5;
-    const onBridgeColumn = (u.x >= 2.2 && u.x <= 4.8) || (u.x >= 13.2 && u.x <= 15.8);
+    const onBridgeColumn = (u.x >= 2.3 && u.x <= 4.7) || (u.x >= 13.3 && u.x <= 15.7);
 
     if (!onBridgeColumn) {
       targetX = preferredBridgeX;
@@ -190,13 +167,12 @@ function moveTowardWithBridge(u: Unit, destX: number, destY: number, stepDist: n
   const dist = Math.hypot(targetX - u.x, targetY - u.y);
   if (dist > 0.03) {
     const angle = Math.atan2(targetY - u.y, targetX - u.x);
-    u.facingAngle = angle;
     const nx = u.x + Math.cos(angle) * stepDist;
     let ny = u.y + Math.sin(angle) * stepDist;
 
     const inRiverBand = ny > 14.85 && ny < 17.15;
-    const onLeftBridge = nx >= 2.1 && nx <= 4.9;
-    const onRightBridge = nx >= 13.1 && nx <= 15.9;
+    const onLeftBridge = nx >= 2.2 && nx <= 4.8;
+    const onRightBridge = nx >= 13.2 && nx <= 15.8;
     if (inRiverBand && !onLeftBridge && !onRightBridge) {
       ny = u.y <= 15.0 ? 14.85 : 17.15;
     }
@@ -211,95 +187,37 @@ export default function ExodusArenaPage() {
   const [selectedFile, setSelectedFile] = useState<string>("model/cr_net.py");
   const [policy, setPolicy] = useState<PolicyId>("final");
   const [paused, setPaused] = useState<boolean>(false);
-  const [soundOn, setSoundOn] = useState<boolean>(false);
   const [showHeatmap, setShowHeatmap] = useState<boolean>(true);
   const [showVectors, setShowVectors] = useState<boolean>(true);
   const [metricMode, setMetricMode] = useState<"winrate" | "pulls">("winrate");
 
-  const [selectedCardIdx, setSelectedCardIdx] = useState<number | null>(null);
-  const [matchSeconds, setMatchSeconds] = useState<number>(132); // 02:12
-  const [overtime, setOvertime] = useState<boolean>(false);
-  const [winnerBanner, setWinnerBanner] = useState<string | null>(null);
-  const [elixir, setElixir] = useState<number>(5.2);
-  const [hand, setHand] = useState<CardDef[]>([DECK[0], DECK[1], DECK[2], DECK[3]]); // Knight, Archers, Cannon, Giant
-  const [nextCard, setNextCard] = useState<CardDef>(DECK[4]); // Musketeer
+  const [matchSeconds, setMatchSeconds] = useState<number>(154); // 02:34
+  const [elixir, setElixir] = useState<number>(2.0);
+  const [hand, setHand] = useState<CardDef[]>([DECK[0], DECK[1], DECK[2], DECK[3]]); // Cannon, Giant, Musketeer, Fireball
+  const [nextCard, setNextCard] = useState<CardDef>(DECK[4]); // Archers
   const [deckIndex, setDeckIndex] = useState<number>(5);
 
   const [towers, setTowers] = useState<Tower[]>(INITIAL_TOWERS);
   const [units, setUnits] = useState<Unit[]>([]);
-  const [projectiles, setProjectiles] = useState<Projectile[]>([]);
-  const [rings, setRings] = useState<EffectRing[]>([]);
-  const [floaters, setFloaters] = useState<FloatingText[]>([]);
+  const [beams, setBeams] = useState<Beam[]>([]);
+  const [spellRings, setSpellRings] = useState<SpellRing[]>([]);
   const [kiteBanner, setKiteBanner] = useState<boolean>(true);
-  const [centerPulls, setCenterPulls] = useState<number>(16);
-  const [logits, setLogits] = useState<number[]>([68.4, 18.2, 13.4, 0.0, 0.0]);
-  const [actionLabel, setActionLabel] = useState<string>("PUSH Giant + Archers");
+  const [centerPulls, setCenterPulls] = useState<number>(19);
+  const [logits, setLogits] = useState<number[]>([0.8, 0.8, 0.8, 0.8, 96.8]);
+  const [actionLabel, setActionLabel] = useState<string>("WAIT (Hold Elixir)");
   const [logs, setLogs] = useState<LogEntry[]>([
-    { time: "02:10", text: "Enemy Giant kited 5.5 tiles into dual-tower crossfire!", highlight: true },
-    { time: "02:11", text: "EXODUS played Cannon in Center Kill-Zone (9.0, 20.5)!", highlight: true },
-    { time: "02:12", text: "EXODUS launched Left-Bridge Push: Giant + Twin Archers!", highlight: true },
-    { time: "02:12", text: "Tip: Click any card in your hand & click the arena to deploy!", highlight: false },
+    { time: "02:30", text: "Enemy Giant kited 5.5 tiles into dual-tower crossfire!", highlight: true },
+    { time: "02:31", text: "EXODUS played Knight in Center Kill-Zone (9.0, 20.5)!", highlight: true },
+    { time: "02:32", text: "Red Bot deployed Archers at (3.5, 13.5)", highlight: false },
+    { time: "02:32", text: "Red Bot deployed Giant at (14.5, 13.5)", highlight: false },
+    { time: "02:34", text: "EXODUS played Zap in Center Kill-Zone (9.0, 20.5)!", highlight: true },
   ]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const audioCtxRef = useRef<AudioContext | null>(null);
   const unitSeq = useRef<number>(1);
-  const projSeq = useRef<number>(1);
   const lastBluePlay = useRef<number>(0);
   const lastRedPush = useRef<number>(0);
   const aiTickAccum = useRef<number>(0);
-  const nextCounterLane = useRef<"left" | "right">("left");
-
-  const playSfx = (kind: "deploy" | "fireball" | "zap" | "crown") => {
-    if (!soundOn) return;
-    try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!audioCtxRef.current) audioCtxRef.current = new AudioCtx();
-      const ctx = audioCtxRef.current;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      const now = ctx.currentTime;
-
-      if (kind === "deploy") {
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(320, now);
-        osc.frequency.exponentialRampToValueAtTime(540, now + 0.11);
-        gain.gain.setValueAtTime(0.08, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-        osc.start(now);
-        osc.stop(now + 0.12);
-      } else if (kind === "fireball") {
-        osc.type = "sawtooth";
-        osc.frequency.setValueAtTime(160, now);
-        osc.frequency.exponentialRampToValueAtTime(42, now + 0.28);
-        gain.gain.setValueAtTime(0.12, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-        osc.start(now);
-        osc.stop(now + 0.3);
-      } else if (kind === "zap") {
-        osc.type = "square";
-        osc.frequency.setValueAtTime(880, now);
-        osc.frequency.exponentialRampToValueAtTime(190, now + 0.14);
-        gain.gain.setValueAtTime(0.08, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-        osc.start(now);
-        osc.stop(now + 0.15);
-      } else {
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(523.25, now);
-        osc.frequency.setValueAtTime(659.25, now + 0.1);
-        osc.frequency.setValueAtTime(783.99, now + 0.2);
-        gain.gain.setValueAtTime(0.12, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
-        osc.start(now);
-        osc.stop(now + 0.45);
-      }
-    } catch {
-      // ignore audio autoplay restriction
-    }
-  };
 
   const formatTime = (sec: number) => {
     const m = Math.floor(Math.max(0, sec) / 60);
@@ -311,201 +229,68 @@ export default function ExodusArenaPage() {
     setLogs((prev) => [{ time: formatTime(sec), text, highlight }, ...prev].slice(0, 5));
   };
 
-  const deployCardAt = (team: "blue" | "red", card: CardDef, x: number, y: number, lane: "left" | "right" | "center", pulledToCenter = false) => {
-    playSfx(card.id === "fireball" ? "fireball" : card.id === "zap" ? "zap" : "deploy");
-
-    if (card.type === "spell") {
-      setRings((prev) => [
-        ...prev,
-        {
-          x,
-          y,
-          maxR: card.range,
-          progress: 0.05,
-          color: card.id === "fireball" ? "#f97316" : "#38bdf8",
-          label: card.id === "fireball" ? "FIREBALL!" : "ZAP!",
-        },
-      ]);
-      setFloaters((prev) => [
-        ...prev,
-        { x, y: y - 0.6, text: `-${card.dmg}`, color: card.id === "fireball" ? "#fb923c" : "#7dd3fc", progress: 0 },
-      ]);
-      setUnits((prev) =>
-        prev.map((u) => {
-          if (u.team !== team && Math.hypot(u.x - x, u.y - y) <= card.range + 0.5) {
-            return {
-              ...u,
-              hp: u.hp - card.dmg,
-              stunTimer: card.id === "zap" ? 0.8 : u.stunTimer,
-            };
-          }
-          return u;
-        })
-      );
-      setTowers((prev) =>
-        prev.map((t) => {
-          if (t.team !== team && t.hp > 0 && Math.hypot(t.x - x, t.y - y) <= card.range + 0.8) {
-            return { ...t, hp: Math.max(0, t.hp - Math.round(card.dmg * 0.35)), awake: true };
-          }
-          return t;
-        })
-      );
-      return;
-    }
-
-    const offsets =
-      card.count === 3
-        ? [
-            [0, -0.45],
-            [-0.45, 0.35],
-            [0.45, 0.35],
-          ]
-        : card.count === 2
-        ? [
-            [-0.4, 0],
-            [0.4, 0],
-          ]
-        : [[0, 0]];
-
-    const spawned: Unit[] = offsets.map(([ox, oy]) => ({
-      id: unitSeq.current++,
-      team,
-      card,
-      x: Math.max(1.2, Math.min(16.8, x + ox)),
-      y: Math.max(2.2, Math.min(29.8, y + oy)),
-      hp: card.hp,
-      maxHp: card.hp,
-      deployTimer: 0.85,
-      stunTimer: 0,
-      attackCooldown: 0.2,
-      facingAngle: team === "blue" ? -Math.PI / 2 : Math.PI / 2,
-      lane,
-      pulledToCenter,
-    }));
-
-    setRings((prev) => [
-      ...prev,
-      {
-        x,
-        y,
-        maxR: 1.35,
-        progress: 0.05,
-        color: team === "blue" ? "#38bdf8" : "#fb7185",
-      },
-    ]);
-    setUnits((prev) => [...prev, ...spawned]);
-  };
-
-  const handleArenaClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (selectedCardIdx === null || winnerBanner) return;
-    const card = hand[selectedCardIdx];
-    if (!card || elixir < card.cost) return;
-
-    const rect = e.currentTarget.getBoundingClientRect();
-    const gx = ((e.clientX - rect.left) / rect.width) * 18;
-    const gy = ((e.clientY - rect.top) / rect.height) * 32;
-
-    // Troops & buildings deploy on Blue's half (y >= 17.2); spells deploy anywhere
-    const clampedY = card.type === "spell" ? gy : Math.max(17.4, Math.min(28.5, gy));
-    const lane: "left" | "right" | "center" = gx < 6.5 ? "left" : gx > 11.5 ? "right" : "center";
-
-    deployCardAt("blue", card, gx, clampedY, lane, false);
-    setElixir((prev) => Math.max(0, Number((prev - card.cost).toFixed(2))));
-
-    const updatedHand = [...hand];
-    updatedHand[selectedCardIdx] = nextCard;
-    setHand(updatedHand);
-    setNextCard(DECK[deckIndex % DECK.length]);
-    setDeckIndex((d) => d + 1);
-    setSelectedCardIdx(null);
-    setActionLabel(`USER PLAY ${card.name}`);
-    addLog(`You deployed ${card.name} at (${gx.toFixed(1)}, ${clampedY.toFixed(1)})!`, true);
-  };
+  const policyLabel =
+    policy === "final"
+      ? "Epoch 100 (EXODUS Final)"
+      : policy === "ablation"
+      ? "Ablation-Sparse"
+      : "Epoch 1 (Untrained)";
 
   const spawnHeavyBridgePush = (lane: "right" | "left" = "right") => {
     const bx = lane === "right" ? 14.5 : 3.5;
     const giant = DECK.find((c) => c.id === "giant")!;
     const musk = DECK.find((c) => c.id === "musketeer")!;
     const arch = DECK.find((c) => c.id === "archers")!;
-    deployCardAt("red", giant, bx, 13.8, lane, true);
-    deployCardAt("red", musk, bx - 0.5, 12.6, lane, true);
-    deployCardAt("red", arch, bx + 0.5, 12.8, lane, true);
-    addLog(`Red Bot deployed Giant + Musketeer + Twin Archers at (${bx}, 13.5)`, false);
+    const newUnits: Unit[] = [
+      { id: unitSeq.current++, team: "red", card: giant, x: bx, y: 13.8, hp: giant.hp, maxHp: giant.hp, lane, pulledToCenter: true },
+      { id: unitSeq.current++, team: "red", card: musk, x: bx - 0.5, y: 13.0, hp: musk.hp, maxHp: musk.hp, lane, pulledToCenter: true },
+      { id: unitSeq.current++, team: "red", card: arch, x: bx + 0.5, y: 13.2, hp: arch.hp, maxHp: arch.hp, lane, pulledToCenter: true },
+    ];
+    setUnits((prev) => [...prev, ...newUnits]);
+    addLog(`Red Bot deployed Giant + Musketeer + Archers at (${bx}, 13.5)`, false);
   };
 
   const resetMatch = () => {
     setMatchSeconds(180);
-    setOvertime(false);
-    setWinnerBanner(null);
-    setElixir(6.0);
+    setElixir(5.0);
     setHand([DECK[0], DECK[1], DECK[2], DECK[3]]);
     setNextCard(DECK[4]);
     setDeckIndex(5);
     setTowers(INITIAL_TOWERS());
     setUnits([]);
-    setProjectiles([]);
-    setRings([]);
-    setFloaters([]);
+    setBeams([]);
+    setSpellRings([]);
     setCenterPulls(0);
     setKiteBanner(false);
     setLogits([0.8, 0.8, 0.8, 0.8, 96.8]);
     setActionLabel("WAIT (Hold Elixir)");
-    setLogs([{ time: "03:00", text: "Match started! 3:00 on the clock — 2x Elixir at 01:00.", highlight: true }]);
-    lastRedPush.current = 5.5;
+    setLogs([{ time: "03:00", text: `Match reset. Active policy: ${policyLabel}`, highlight: false }]);
+    lastRedPush.current = 7.0;
     lastBluePlay.current = 0.5;
   };
 
-  // Seed live two-way Clash Royale battle on initial load
+  // Seed initial state matching video_1.mp4 (00:00):
+  // - Left Bridge: Red Archers vs Blue Archers engaging at (3.5, 14.0)
+  // - Right Bridge -> Kill-Zone: Red Giant pulled diagonally toward Blue Cannon at (9.0, 20.5)
   useEffect(() => {
     const cannon = DECK.find((c) => c.id === "cannon")!;
+    const blueArch = DECK.find((c) => c.id === "archers")!;
+    const redArch = DECK.find((c) => c.id === "archers")!;
     const giant = DECK.find((c) => c.id === "giant")!;
-    const arch = DECK.find((c) => c.id === "archers")!;
-    const skel = DECK.find((c) => c.id === "skeletons")!;
     setUnits([
-      { id: unitSeq.current++, team: "blue", card: cannon, x: 9.0, y: 20.5, hp: cannon.hp, maxHp: cannon.hp, deployTimer: 0, stunTimer: 0, attackCooldown: 0.2, facingAngle: -Math.PI / 2, lane: "center", pulledToCenter: false },
-      { id: unitSeq.current++, team: "blue", card: giant, x: 3.5, y: 11.8, hp: giant.hp * 0.9, maxHp: giant.hp, deployTimer: 0, stunTimer: 0, attackCooldown: 0.2, facingAngle: -Math.PI / 2, lane: "left", pulledToCenter: false },
-      { id: unitSeq.current++, team: "blue", card: arch, x: 3.1, y: 13.5, hp: arch.hp, maxHp: arch.hp, deployTimer: 0, stunTimer: 0, attackCooldown: 0.2, facingAngle: -Math.PI / 2, lane: "left", pulledToCenter: false },
-      { id: unitSeq.current++, team: "blue", card: arch, x: 3.9, y: 13.5, hp: arch.hp, maxHp: arch.hp, deployTimer: 0, stunTimer: 0, attackCooldown: 0.2, facingAngle: -Math.PI / 2, lane: "left", pulledToCenter: false },
-      { id: unitSeq.current++, team: "red", card: giant, x: 13.2, y: 18.0, hp: giant.hp * 0.72, maxHp: giant.hp, deployTimer: 0, stunTimer: 0, attackCooldown: 0.2, facingAngle: Math.PI / 2, lane: "right", pulledToCenter: true },
-      { id: unitSeq.current++, team: "red", card: skel, x: 14.1, y: 17.5, hp: skel.hp, maxHp: skel.hp, deployTimer: 0, stunTimer: 0, attackCooldown: 0.2, facingAngle: Math.PI / 2, lane: "right", pulledToCenter: true },
-      { id: unitSeq.current++, team: "red", card: skel, x: 14.6, y: 17.7, hp: skel.hp, maxHp: skel.hp, deployTimer: 0, stunTimer: 0, attackCooldown: 0.2, facingAngle: Math.PI / 2, lane: "right", pulledToCenter: true },
+      { id: unitSeq.current++, team: "blue", card: cannon, x: 9.0, y: 20.5, hp: cannon.hp, maxHp: cannon.hp, lane: "center", pulledToCenter: false },
+      { id: unitSeq.current++, team: "blue", card: blueArch, x: 3.5, y: 17.6, hp: blueArch.hp, maxHp: blueArch.hp, lane: "left", pulledToCenter: false },
+      { id: unitSeq.current++, team: "red", card: redArch, x: 3.5, y: 14.0, hp: redArch.hp * 0.85, maxHp: redArch.hp, lane: "left", pulledToCenter: false },
+      { id: unitSeq.current++, team: "red", card: giant, x: 13.4, y: 18.0, hp: giant.hp * 0.72, maxHp: giant.hp, lane: "right", pulledToCenter: true },
     ]);
   }, []);
 
   const advanceTick = (dt: number, forceDecision = false) => {
-    if (winnerBanner) return;
+    setMatchSeconds((s) => (s > 0 ? Math.max(0, s - dt) : 180));
+    setElixir((e) => Math.min(10, Number((e + dt * 0.9).toFixed(2))));
 
-    const isDoubleElixir = overtime || matchSeconds <= 60;
-    const elixirRate = isDoubleElixir ? 1.45 : 0.85;
-
-    setMatchSeconds((s) => {
-      if (s - dt <= 0) {
-        if (!overtime) {
-          setOvertime(true);
-          addLog("⚡ OVERTIME! Sudden Death (60s) & 2× Elixir Activated!", true, 60);
-          return 60;
-        }
-        return 0;
-      }
-      return s - dt;
-    });
-    setElixir((e) => Math.min(10, Number((e + dt * elixirRate).toFixed(2))));
-
-    // Animate rings, floating damage numbers, and projectiles
-    setRings((prev) =>
-      prev
-        .map((r) => ({ ...r, progress: r.progress + dt * 2.2 }))
-        .filter((r) => r.progress < 1)
-    );
-    setFloaters((prev) =>
-      prev
-        .map((f) => ({ ...f, y: f.y - dt * 1.4, progress: f.progress + dt * 1.4 }))
-        .filter((f) => f.progress < 1)
-    );
-    setProjectiles((prev) =>
-      prev
-        .map((p) => ({ ...p, progress: p.progress + dt * 4.5 }))
-        .filter((p) => p.progress < 1)
+    setSpellRings((prev) =>
+      prev.map((r) => ({ ...r, progress: r.progress + dt * 2.4 })).filter((r) => r.progress < 1)
     );
 
     aiTickAccum.current += dt;
@@ -514,55 +299,64 @@ export default function ExodusArenaPage() {
 
     if (runAiDecision) {
       lastRedPush.current += 0.25;
-      if (lastRedPush.current >= (isDoubleElixir ? 5.5 : 7.5)) {
+      if (lastRedPush.current >= 8.0) {
         lastRedPush.current = 0;
         const arch = DECK.find((c) => c.id === "archers")!;
         const giant = DECK.find((c) => c.id === "giant")!;
-        const knight = DECK.find((c) => c.id === "knight")!;
-        deployCardAt("red", knight, 3.5, 13.5, "left", false);
-        deployCardAt("red", giant, 14.5, 13.5, "right", true);
-        deployCardAt("red", arch, 14.5, 12.2, "right", true);
-        addLog("Red Bot deployed Knight (Left) & Giant + Twin Archers (Right)", false);
+        setUnits((prev) => [
+          ...prev,
+          { id: unitSeq.current++, team: "red", card: arch, x: 3.5, y: 13.5, hp: arch.hp, maxHp: arch.hp, lane: "left", pulledToCenter: false },
+          { id: unitSeq.current++, team: "red", card: giant, x: 14.5, y: 13.5, hp: giant.hp, maxHp: giant.hp, lane: "right", pulledToCenter: true },
+        ]);
+        addLog("Red Bot deployed Archers at (3.5, 13.5)", false);
+        addLog("Red Bot deployed Giant at (14.5, 13.5)", false);
       }
       lastBluePlay.current += 0.25;
     }
 
     setUnits((prevUnits) => {
-      const nextUnits = prevUnits.map((u) => ({
-        ...u,
-        deployTimer: Math.max(0, u.deployTimer - dt),
-        stunTimer: Math.max(0, u.stunTimer - dt),
-        attackCooldown: Math.max(0, u.attackCooldown - dt),
-      }));
+      const nextUnits = prevUnits.map((u) => ({ ...u }));
+      const nextBeams: Beam[] = [];
 
       const redUnits = nextUnits.filter((u) => u.team === "red" && u.hp > 0);
       const blueUnits = nextUnits.filter((u) => u.team === "blue" && u.hp > 0);
       const blueCenterAnchor = blueUnits.find((u) => Math.hypot(u.x - 9.0, u.y - 20.5) <= 2.3);
-      const blueAttackingUnits = blueUnits.filter((u) => u.card.type === "troop" && u.y < 21.0);
+      const redLeftThreat = redUnits.find((u) => u.x < 8.5);
+      const redRightThreat = redUnits.find((u) => u.x >= 8.5);
+      const blueLeftDefender = blueUnits.find((u) => u.lane === "left" && u.y < 21.0);
 
-      // 1. EXODUS RL Policy Decision Step
-      if (runAiDecision && lastBluePlay.current >= 0.9) {
+      // 1. RL Policy Action Step (exact behavior from video_1.mp4)
+      if (runAiDecision && redUnits.length > 0 && lastBluePlay.current >= 1.0) {
         if (policy === "final") {
-          const rightSideThreats = redUnits.filter((r) => r.x > 8.5 && r.y > 12.5);
           const kiterIdx = hand.findIndex((c) => (c.id === "cannon" || c.id === "skeletons" || c.id === "knight") && c.cost <= elixir);
-          const tankIdx = hand.findIndex((c) => (c.id === "giant" || c.id === "knight") && c.cost <= elixir);
-          const supportIdx = hand.findIndex((c) => (c.id === "musketeer" || c.id === "archers") && c.cost <= elixir);
+          const leftCounterIdx = hand.findIndex((c) => (c.id === "archers" || c.id === "knight" || c.id === "musketeer") && c.cost <= elixir);
           const spellIdx = hand.findIndex((c) => c.type === "spell" && c.cost <= elixir);
 
-          if (rightSideThreats.length > 0 && !blueCenterAnchor && kiterIdx !== -1) {
+          if (redRightThreat && !blueCenterAnchor && kiterIdx !== -1) {
+            // Play Cannon / Skeletons / Knight in Center Kill-Zone (9.0, 20.5) to pull right-bridge push!
             const chosen = hand[kiterIdx];
-            deployCardAt("blue", chosen, 9.0, 20.5, "center", false);
+            nextUnits.push({
+              id: unitSeq.current++,
+              team: "blue",
+              card: chosen,
+              x: 9.0,
+              y: 20.5,
+              hp: chosen.hp,
+              maxHp: chosen.hp,
+              lane: "center",
+              pulledToCenter: false,
+            });
             setElixir((e) => Math.max(0, Number((e - chosen.cost).toFixed(2))));
             const newLogits = [0.0, 0.0, 0.0, 0.0, 0.0];
-            newLogits[kiterIdx] = 74.2;
-            newLogits[(kiterIdx + 1) % 4] = 15.8;
-            newLogits[4] = 10.0;
+            newLogits[kiterIdx] = 69.6;
+            newLogits[(kiterIdx + 1) % 4] = 17.4;
+            newLogits[(kiterIdx + 2) % 4] = 13.0;
             setLogits(newLogits);
             setActionLabel(`PLAY ${chosen.name}`);
             setKiteBanner(true);
             setCenterPulls((c) => c + 1);
             addLog(`EXODUS played ${chosen.name} in Center Kill-Zone (9.0, 20.5)!`, true);
-            addLog(`Enemy ${rightSideThreats[0].card.name} kited 5.5 tiles into dual-tower crossfire!`, true);
+            addLog(`Enemy ${redRightThreat.card.name} kited 5.5 tiles into dual-tower crossfire!`, true);
 
             const updatedHand = [...hand];
             updatedHand[kiterIdx] = nextCard;
@@ -570,47 +364,60 @@ export default function ExodusArenaPage() {
             setNextCard(DECK[deckIndex % DECK.length]);
             setDeckIndex((d) => d + 1);
             lastBluePlay.current = 0;
-          } else if (blueAttackingUnits.length < 3 && elixir >= 4.5 && (tankIdx !== -1 || supportIdx !== -1)) {
-            const lane = nextCounterLane.current;
-            nextCounterLane.current = lane === "left" ? "right" : "left";
-            const bridgeX = lane === "left" ? 3.5 : 14.5;
-
-            const leadIdx = tankIdx !== -1 ? tankIdx : supportIdx;
-            const leadCard = hand[leadIdx];
-            const followCard =
-              supportIdx !== -1 && supportIdx !== leadIdx
-                ? hand[supportIdx]
-                : DECK.find((c) => c.id === "archers")!;
-
-            deployCardAt("blue", leadCard, bridgeX, 18.2, lane, false);
-            deployCardAt("blue", followCard, bridgeX, 19.6, lane, false);
-
-            setElixir((e) => Math.max(0, Number((e - Math.min(e, leadCard.cost + 1.5)).toFixed(2))));
+          } else if (redLeftThreat && !blueLeftDefender && leftCounterIdx !== -1) {
+            // Play Archers / Knight at Left Bridge (3.5, 18.0) to engage left-lane Archers & push left tower!
+            const chosen = hand[leftCounterIdx];
+            nextUnits.push({
+              id: unitSeq.current++,
+              team: "blue",
+              card: chosen,
+              x: 3.5,
+              y: 18.0,
+              hp: chosen.hp,
+              maxHp: chosen.hp,
+              lane: "left",
+              pulledToCenter: false,
+            });
+            setElixir((e) => Math.max(0, Number((e - chosen.cost).toFixed(2))));
             const newLogits = [0.0, 0.0, 0.0, 0.0, 0.0];
-            newLogits[leadIdx] = 68.4;
-            newLogits[(leadIdx + 1) % 4] = 21.6;
-            newLogits[4] = 10.0;
+            newLogits[leftCounterIdx] = 65.9;
+            newLogits[4] = 34.1;
             setLogits(newLogits);
-            setActionLabel(`PUSH ${leadCard.name} + ${followCard.name}`);
-            addLog(`EXODUS counter-pushed ${lane.toUpperCase()} bridge with ${leadCard.name} + ${followCard.name}!`, true);
+            setActionLabel(`PLAY ${chosen.name}`);
+            addLog(`EXODUS deployed ${chosen.name} at Left Bridge (3.5, 18.0)!`, true);
 
             const updatedHand = [...hand];
-            updatedHand[leadIdx] = nextCard;
+            updatedHand[leftCounterIdx] = nextCard;
             setHand(updatedHand);
             setNextCard(DECK[deckIndex % DECK.length]);
             setDeckIndex((d) => d + 1);
             lastBluePlay.current = 0;
-          } else if (blueCenterAnchor && redUnits.length >= 2 && spellIdx !== -1 && elixir >= 3.0) {
+          } else if (blueCenterAnchor && redUnits.filter((r) => r.x > 8.5).length >= 2 && spellIdx !== -1 && elixir >= 2.0) {
+            // Cast Fireball / Zap on clustered push in Kill-Zone
             const chosen = hand[spellIdx];
-            const target = redUnits[0];
-            deployCardAt("blue", chosen, target.x, target.y, "center", false);
+            const target = redUnits.filter((r) => r.x > 8.5)[0];
+            nextUnits.forEach((u) => {
+              if (u.team === "red" && Math.hypot(u.x - target.x, u.y - target.y) <= 3.5) {
+                u.hp -= chosen.dmg;
+              }
+            });
+            setSpellRings((prev) => [
+              ...prev,
+              {
+                x: target.x,
+                y: target.y,
+                maxR: chosen.range,
+                progress: 0.05,
+                color: chosen.id === "fireball" ? "#f97316" : "#38bdf8",
+              },
+            ]);
             setElixir((e) => Math.max(0, Number((e - chosen.cost).toFixed(2))));
             const newLogits = [0.0, 0.0, 0.0, 0.0, 0.0];
             newLogits[spellIdx] = 76.3;
             newLogits[4] = 23.7;
             setLogits(newLogits);
-            setActionLabel(`CAST ${chosen.name}`);
-            addLog(`EXODUS cast ${chosen.name} on clustered enemies!`, true);
+            setActionLabel(`PLAY ${chosen.name}`);
+            addLog(`EXODUS played ${chosen.name} in Center Kill-Zone (9.0, 20.5)!`, true);
 
             const updatedHand = [...hand];
             updatedHand[spellIdx] = nextCard;
@@ -626,8 +433,18 @@ export default function ExodusArenaPage() {
           const playableIdx = hand.findIndex((c) => c.type !== "spell" && c.cost <= elixir);
           if (playableIdx !== -1) {
             const chosen = hand[playableIdx];
-            const bx = redUnits.length > 0 ? redUnits[0].x : 14.5;
-            deployCardAt("blue", chosen, bx, 17.8, bx < 9 ? "left" : "right", false);
+            const bx = redUnits[0].x;
+            nextUnits.push({
+              id: unitSeq.current++,
+              team: "blue",
+              card: chosen,
+              x: bx,
+              y: 17.8,
+              hp: chosen.hp,
+              maxHp: chosen.hp,
+              lane: bx < 9 ? "left" : "right",
+              pulledToCenter: false,
+            });
             setElixir((e) => Math.max(0, Number((e - chosen.cost).toFixed(2))));
             const newLogits = [2.1, 2.1, 2.1, 2.1, 4.2];
             newLogits[playableIdx] = 87.4;
@@ -649,7 +466,17 @@ export default function ExodusArenaPage() {
             const chosen = hand[playableIdx];
             const rx = Number((2.5 + Math.random() * 13).toFixed(1));
             const ry = Number((17.8 + Math.random() * 9.5).toFixed(1));
-            deployCardAt("blue", chosen, rx, ry, rx < 9 ? "left" : "right", false);
+            nextUnits.push({
+              id: unitSeq.current++,
+              team: "blue",
+              card: chosen,
+              x: rx,
+              y: ry,
+              hp: chosen.hp,
+              maxHp: chosen.hp,
+              lane: rx < 9 ? "left" : "right",
+              pulledToCenter: false,
+            });
             setElixir((e) => Math.max(0, Number((e - chosen.cost).toFixed(2))));
             setLogits([21.4, 19.8, 22.1, 18.5, 18.2]);
             setActionLabel(`PLAY ${chosen.name}`);
@@ -663,57 +490,38 @@ export default function ExodusArenaPage() {
         setActionLabel("WAIT (Hold Elixir)");
       }
 
-      // 2. Two-Way Troop Movement, Projectile Attacks, and Tower Combat
+      // 2. Smooth Continuous Movement & Two-Way Combat
       const activeAnchor = nextUnits.find((u) => u.team === "blue" && u.hp > 0 && Math.hypot(u.x - 9.0, u.y - 20.5) <= 2.3);
 
       setTowers((prevTowers) => {
-        const nextTowers = prevTowers.map((t) => ({ ...t, recoil: Math.max(0, t.recoil - dt * 3) }));
+        const nextTowers = prevTowers.map((t) => ({ ...t }));
 
         for (const u of nextUnits) {
-          if (u.hp <= 0 || u.deployTimer > 0 || u.stunTimer > 0) continue;
+          if (u.hp <= 0) continue;
 
           if (u.team === "blue") {
             if (u.card.type === "building") {
-              u.hp -= 16 * dt;
+              u.hp -= 14 * dt;
               const target = redUnits.find((r) => r.hp > 0 && Math.hypot(r.x - u.x, r.y - u.y) <= u.card.range + 1.5);
               if (target) {
-                u.facingAngle = Math.atan2(target.y - u.y, target.x - u.x);
-                if (u.attackCooldown <= 0) {
-                  u.attackCooldown = 0.85;
-                  target.hp -= u.card.dmg;
-                  setProjectiles((p) => [
-                    ...p,
-                    { id: projSeq.current++, team: "blue", kind: "cannonball", x: u.x, y: u.y, tx: target.x, ty: target.y, progress: 0, color: "#38bdf8" },
-                  ]);
-                  setFloaters((f) => [...f, { x: target.x, y: target.y - 0.5, text: `-${u.card.dmg}`, color: "#7dd3fc", progress: 0 }]);
-                }
+                target.hp -= u.card.dmg * dt * 1.1;
+                nextBeams.push({ x1: u.x, y1: u.y, x2: target.x, y2: target.y, color: "#38bdf8" });
               }
               continue;
             }
 
-            const nearbyEnemy =
-              u.card.role === "tank"
-                ? undefined
-                : redUnits
-                    .filter((r) => r.hp > 0 && Math.hypot(r.x - u.x, r.y - u.y) <= 5.2)
-                    .sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y))[0];
+            // Blue Mobile Troops (Archers, Knight, Skeletons): engage Red threats or counter-push Red Left/Right Princess Tower
+            const nearbyEnemy = redUnits
+              .filter((r) => r.hp > 0 && Math.hypot(r.x - u.x, r.y - u.y) <= 5.5)
+              .sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y))[0];
 
             if (nearbyEnemy) {
               const dist = Math.hypot(nearbyEnemy.x - u.x, nearbyEnemy.y - u.y);
-              u.facingAngle = Math.atan2(nearbyEnemy.y - u.y, nearbyEnemy.x - u.x);
               if (dist <= u.card.range) {
-                if (u.attackCooldown <= 0) {
-                  u.attackCooldown = 0.9;
-                  nearbyEnemy.hp -= u.card.dmg;
-                  const pKind = u.card.id === "archers" ? "arrow" : u.card.id === "musketeer" ? "bullet" : "slash";
-                  setProjectiles((p) => [
-                    ...p,
-                    { id: projSeq.current++, team: "blue", kind: pKind, x: u.x, y: u.y, tx: nearbyEnemy.x, ty: nearbyEnemy.y, progress: 0, color: "#38bdf8" },
-                  ]);
-                  setFloaters((f) => [...f, { x: nearbyEnemy.x, y: nearbyEnemy.y - 0.4, text: `-${u.card.dmg}`, color: "#bae6fd", progress: 0 }]);
-                }
+                nearbyEnemy.hp -= u.card.dmg * dt * 1.15;
+                nextBeams.push({ x1: u.x, y1: u.y, x2: nearbyEnemy.x, y2: nearbyEnemy.y, color: "#38bdf8" });
               } else {
-                moveTowardWithBridge(u, nearbyEnemy.x, nearbyEnemy.y, u.card.speed * dt * 1.2);
+                moveTowardWithBridge(u, nearbyEnemy.x, nearbyEnemy.y, u.card.speed * dt * 1.15);
               }
             } else {
               const targetTower =
@@ -725,50 +533,29 @@ export default function ExodusArenaPage() {
 
               if (targetTower) {
                 const dist = Math.hypot(targetTower.x - u.x, targetTower.y - u.y);
-                u.facingAngle = Math.atan2(targetTower.y - u.y, targetTower.x - u.x);
-                if (dist <= u.card.range + 1.3) {
-                  if (u.attackCooldown <= 0) {
-                    u.attackCooldown = 1.0;
-                    const prevHp = targetTower.hp;
-                    targetTower.hp = Math.max(0, targetTower.hp - u.card.dmg);
-                    if (targetTower.kind === "king") targetTower.awake = true;
-                    const pKind = u.card.id === "archers" ? "arrow" : u.card.id === "musketeer" ? "bullet" : "slash";
-                    setProjectiles((p) => [
-                      ...p,
-                      { id: projSeq.current++, team: "blue", kind: pKind, x: u.x, y: u.y, tx: targetTower.x, ty: targetTower.y, progress: 0, color: "#38bdf8" },
-                    ]);
-                    setFloaters((f) => [...f, { x: targetTower.x, y: targetTower.y - 0.8, text: `-${u.card.dmg}`, color: "#38bdf8", progress: 0 }]);
-                    if (prevHp > 0 && targetTower.hp === 0) {
-                      playSfx("crown");
-                      const redKing = nextTowers.find((t) => t.id === "red-king");
-                      if (redKing) redKing.awake = true;
-                      setRings((r) => [...r, { x: targetTower.x, y: targetTower.y, maxR: 3.0, progress: 0.05, color: "#facc15", label: "+1 CROWN!" }]);
-                      addLog(`🏆 BLUE AI destroyed Red ${targetTower.kind === "king" ? "King" : "Princess"} Tower (+1 Crown)!`, true);
-                      if (targetTower.kind === "king" || overtime) {
-                        setWinnerBanner("BLUE AI VICTORY! 🏆");
-                      }
-                    }
+                if (dist <= u.card.range + 1.2) {
+                  const prevHp = targetTower.hp;
+                  targetTower.hp = Math.max(0, targetTower.hp - u.card.dmg * dt * 1.1);
+                  nextBeams.push({ x1: u.x, y1: u.y, x2: targetTower.x, y2: targetTower.y, color: "#38bdf8" });
+                  if (prevHp > 0 && targetTower.hp === 0) {
+                    addLog(`🏆 BLUE AI destroyed Red ${targetTower.kind === "king" ? "King" : "Princess"} Tower (+1 Crown)!`, true);
                   }
                 } else {
-                  moveTowardWithBridge(u, targetTower.x, targetTower.y, u.card.speed * dt * 1.2);
+                  moveTowardWithBridge(u, targetTower.x, targetTower.y, u.card.speed * dt * 1.15);
                 }
               }
             }
           } else {
-            // Red Troops
+            // Red Troops:
+            // Right-lane push gets pulled diagonally into Center Kill-Zone (9.0, 20.5) by 5.5-tile kiting!
             if (activeAnchor && policy === "final" && u.x > 8.5) {
               u.pulledToCenter = true;
               const dist = Math.hypot(activeAnchor.x - u.x, activeAnchor.y - u.y);
-              u.facingAngle = Math.atan2(activeAnchor.y - u.y, activeAnchor.x - u.x);
               if (dist > u.card.range) {
-                moveTowardWithBridge(u, activeAnchor.x, activeAnchor.y, u.card.speed * dt * 1.05);
-              } else if (u.attackCooldown <= 0) {
-                u.attackCooldown = 1.0;
-                activeAnchor.hp -= u.card.dmg;
-                setProjectiles((p) => [
-                  ...p,
-                  { id: projSeq.current++, team: "red", kind: "slash", x: u.x, y: u.y, tx: activeAnchor.x, ty: activeAnchor.y, progress: 0, color: "#fb7185" },
-                ]);
+                moveTowardWithBridge(u, activeAnchor.x, activeAnchor.y, u.card.speed * dt * 1.0);
+              } else {
+                activeAnchor.hp -= u.card.dmg * dt * 0.95;
+                nextBeams.push({ x1: u.x, y1: u.y, x2: activeAnchor.x, y2: activeAnchor.y, color: "#ef4444" });
               }
             } else {
               u.pulledToCenter = false;
@@ -776,23 +563,16 @@ export default function ExodusArenaPage() {
                 u.card.role === "tank"
                   ? undefined
                   : blueUnits
-                      .filter((b) => b.hp > 0 && Math.hypot(b.x - u.x, b.y - u.y) <= 4.8)
+                      .filter((b) => b.hp > 0 && Math.hypot(b.x - u.x, b.y - u.y) <= 5.0)
                       .sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y))[0];
 
               if (blockingBlue) {
                 const dist = Math.hypot(blockingBlue.x - u.x, blockingBlue.y - u.y);
-                u.facingAngle = Math.atan2(blockingBlue.y - u.y, blockingBlue.x - u.x);
                 if (dist <= u.card.range) {
-                  if (u.attackCooldown <= 0) {
-                    u.attackCooldown = 0.95;
-                    blockingBlue.hp -= u.card.dmg;
-                    setProjectiles((p) => [
-                      ...p,
-                      { id: projSeq.current++, team: "red", kind: u.card.id === "archers" ? "arrow" : "slash", x: u.x, y: u.y, tx: blockingBlue.x, ty: blockingBlue.y, progress: 0, color: "#fb7185" },
-                    ]);
-                  }
+                  blockingBlue.hp -= u.card.dmg * dt * 0.95;
+                  nextBeams.push({ x1: u.x, y1: u.y, x2: blockingBlue.x, y2: blockingBlue.y, color: "#ef4444" });
                 } else {
-                  moveTowardWithBridge(u, blockingBlue.x, blockingBlue.y, u.card.speed * dt * 1.1);
+                  moveTowardWithBridge(u, blockingBlue.x, blockingBlue.y, u.card.speed * dt * 1.05);
                 }
               } else {
                 const targetTower =
@@ -804,31 +584,15 @@ export default function ExodusArenaPage() {
 
                 if (targetTower) {
                   const dist = Math.hypot(targetTower.x - u.x, targetTower.y - u.y);
-                  u.facingAngle = Math.atan2(targetTower.y - u.y, targetTower.x - u.x);
-                  if (dist <= u.card.range + 1.3) {
-                    if (u.attackCooldown <= 0) {
-                      u.attackCooldown = 1.05;
-                      const prevHp = targetTower.hp;
-                      targetTower.hp = Math.max(0, targetTower.hp - u.card.dmg);
-                      if (targetTower.kind === "king") targetTower.awake = true;
-                      setProjectiles((p) => [
-                        ...p,
-                        { id: projSeq.current++, team: "red", kind: u.card.id === "archers" ? "arrow" : "slash", x: u.x, y: u.y, tx: targetTower.x, ty: targetTower.y, progress: 0, color: "#fb7185" },
-                      ]);
-                      setFloaters((f) => [...f, { x: targetTower.x, y: targetTower.y - 0.8, text: `-${u.card.dmg}`, color: "#fda4af", progress: 0 }]);
-                      if (prevHp > 0 && targetTower.hp === 0) {
-                        playSfx("crown");
-                        const blueKing = nextTowers.find((t) => t.id === "blue-king");
-                        if (blueKing) blueKing.awake = true;
-                        setRings((r) => [...r, { x: targetTower.x, y: targetTower.y, maxR: 3.0, progress: 0.05, color: "#fb7185", label: "TOWER LOST!" }]);
-                        addLog(`💥 RED BOT destroyed Blue ${targetTower.kind === "king" ? "King" : "Princess"} Tower (+1 Crown)!`, false);
-                        if (targetTower.kind === "king" || overtime) {
-                          setWinnerBanner("RED BOT VICTORY!");
-                        }
-                      }
+                  if (dist <= u.card.range + 1.2) {
+                    const prevHp = targetTower.hp;
+                    targetTower.hp = Math.max(0, targetTower.hp - u.card.dmg * dt * 1.05);
+                    nextBeams.push({ x1: u.x, y1: u.y, x2: targetTower.x, y2: targetTower.y, color: "#ef4444" });
+                    if (prevHp > 0 && targetTower.hp === 0) {
+                      addLog(`💥 RED BOT destroyed Blue ${targetTower.kind === "king" ? "King" : "Princess"} Tower (+1 Crown)!`, false);
                     }
                   } else {
-                    moveTowardWithBridge(u, targetTower.x, targetTower.y, u.card.speed * dt * 1.1);
+                    moveTowardWithBridge(u, targetTower.x, targetTower.y, u.card.speed * dt * 1.05);
                   }
                 }
               }
@@ -836,41 +600,32 @@ export default function ExodusArenaPage() {
           }
         }
 
-        // Towers fire real cannonballs/arrows when awake
+        // Both Blue Princess Towers fire dashed blue crossfire beams at pulled/nearby Red units!
         for (const t of nextTowers) {
-          if (t.hp <= 0 || !t.awake) continue;
-          const enemySide = t.team === "blue" ? "red" : "blue";
+          if (t.team !== "blue" || t.kind !== "princess" || t.hp <= 0) continue;
           const target = nextUnits.find(
-            (u) =>
-              u.team === enemySide &&
-              u.hp > 0 &&
-              ((t.team === "blue" && u.pulledToCenter) || Math.hypot(u.x - t.x, u.y - t.y) <= t.range + 2.0)
+            (u) => u.team === "red" && u.hp > 0 && (u.pulledToCenter || Math.hypot(u.x - t.x, u.y - t.y) <= t.range + 2.5)
           );
           if (target) {
-            target.hp -= (t.kind === "king" ? 115 : 95) * dt;
-            if (Math.random() < dt * 2.4) {
-              t.recoil = 1.0;
-              setProjectiles((p) => [
-                ...p,
-                {
-                  id: projSeq.current++,
-                  team: t.team,
-                  kind: t.kind === "king" ? "cannonball" : "arrow",
-                  x: t.x,
-                  y: t.y,
-                  tx: target.x,
-                  ty: target.y,
-                  progress: 0,
-                  color: t.team === "blue" ? "#60a5fa" : "#f43f5e",
-                },
-              ]);
-            }
+            target.hp -= 105 * dt;
+            nextBeams.push({ x1: t.x, y1: t.y, x2: target.x, y2: target.y, color: "#60a5fa" });
+          }
+        }
+
+        // Red Princess Towers fire back at counter-pushing Blue troops
+        for (const t of nextTowers) {
+          if (t.team !== "red" || t.kind !== "princess" || t.hp <= 0) continue;
+          const target = nextUnits.find((u) => u.team === "blue" && u.hp > 0 && Math.hypot(u.x - t.x, u.y - t.y) <= t.range + 1.2);
+          if (target) {
+            target.hp -= 95 * dt;
+            nextBeams.push({ x1: t.x, y1: t.y, x2: target.x, y2: target.y, color: "#f43f5e" });
           }
         }
 
         return nextTowers;
       });
 
+      setBeams(nextBeams);
       const alive = nextUnits.filter((u) => u.hp > 0);
       setKiteBanner(alive.some((u) => u.team === "red" && u.pulledToCenter) && Boolean(activeAnchor));
       return alive;
@@ -882,23 +637,8 @@ export default function ExodusArenaPage() {
     const timer = setInterval(() => advanceTick(0.05, false), 50);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paused, policy, elixir, hand, nextCard, deckIndex, overtime, winnerBanner, matchSeconds]);
+  }, [paused, policy, elixir, hand, nextCard, deckIndex]);
 
-  // Keyboard shortcuts 1-4 to select cards
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (["1", "2", "3", "4"].includes(e.key)) {
-        const idx = Number(e.key) - 1;
-        setSelectedCardIdx((prev) => (prev === idx ? null : idx));
-      } else if (e.key === "Escape") {
-        setSelectedCardIdx(null);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  // Rich Clash Royale 2D Canvas Renderer
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -912,36 +652,24 @@ export default function ExodusArenaPage() {
 
     ctx.clearRect(0, 0, W, H);
 
-    // 1. Arena Turf, Stone Paths, Animated River & Wooden Bridges
+    // 1. 18x32 Checkerboard Grass + River + Wooden Bridges
     for (let r = 0; r < 32; r++) {
       for (let c = 0; c < 18; c++) {
         const isRiver = r === 15 || r === 16;
         const isBridge = isRiver && ((c >= 2 && c <= 4) || (c >= 13 && c <= 15));
-        const isLanePath =
-          !isRiver &&
-          (((c === 3 || c === 14) && r >= 6 && r <= 25) ||
-            ((r === 6 || r === 25) && c >= 3 && c <= 14));
-
         if (isBridge) {
-          ctx.fillStyle = "#925e2e";
+          ctx.fillStyle = "#8b5a2b";
         } else if (isRiver) {
-          ctx.fillStyle = (r + c) % 2 === 0 ? "#186fb5" : "#1f7dc8";
-        } else if (isLanePath) {
-          ctx.fillStyle = (r + c) % 2 === 0 ? "#3c8749" : "#449352";
+          ctx.fillStyle = "#1c75bc";
         } else {
           ctx.fillStyle = (r + c) % 2 === 0 ? "#246b35" : "#2d7c40";
         }
         ctx.fillRect(c * cw, r * ch, cw, ch);
 
         if (isBridge) {
-          ctx.strokeStyle = "#4d2f14";
-          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = "#5c3a1a";
+          ctx.lineWidth = 1.2;
           ctx.strokeRect(c * cw + 0.5, r * ch + 0.5, cw - 1, ch - 1);
-          // Wood plank grain lines
-          ctx.beginPath();
-          ctx.moveTo(c * cw + 2, r * ch + ch * 0.5);
-          ctx.lineTo((c + 1) * cw - 2, r * ch + ch * 0.5);
-          ctx.stroke();
         }
       }
     }
@@ -949,7 +677,7 @@ export default function ExodusArenaPage() {
     // 2. Neural Tile Heatmap Glow
     if (showHeatmap && policy === "final") {
       const grad = ctx.createRadialGradient(9 * cw, 20.5 * ch, 6, 9 * cw, 20.5 * ch, 58);
-      grad.addColorStop(0, "rgba(251, 191, 36, 0.36)");
+      grad.addColorStop(0, "rgba(251, 191, 36, 0.38)");
       grad.addColorStop(1, "rgba(251, 191, 36, 0)");
       ctx.fillStyle = grad;
       ctx.beginPath();
@@ -957,25 +685,10 @@ export default function ExodusArenaPage() {
       ctx.fill();
     }
 
-    // 3. Deploy Placement Highlight when user selects a card
-    if (selectedCardIdx !== null) {
-      const card = hand[selectedCardIdx];
-      ctx.save();
-      ctx.fillStyle = "rgba(56, 189, 248, 0.14)";
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.75)";
-      ctx.setLineDash([5, 4]);
-      ctx.lineWidth = 1.6;
-      const topY = card?.type === "spell" ? 1 * ch : 17.3 * ch;
-      const boxH = card?.type === "spell" ? 30 * ch : 11.5 * ch;
-      ctx.fillRect(1 * cw, topY, 16 * cw, boxH);
-      ctx.strokeRect(1 * cw, topY, 16 * cw, boxH);
-      ctx.restore();
-    }
-
-    // 4. Dashed Yellow KILL-ZONE (x=7..10, y=19..22)
+    // 3. Dashed Yellow KILL-ZONE (x=7..10, y=19..22)
     ctx.save();
     ctx.strokeStyle = "rgba(253, 224, 71, 0.95)";
-    ctx.fillStyle = "rgba(250, 204, 21, 0.12)";
+    ctx.fillStyle = "rgba(250, 204, 21, 0.14)";
     ctx.lineWidth = 1.6;
     ctx.setLineDash([4, 3]);
     ctx.fillRect(7 * cw, 19 * ch, 4 * cw, 3.5 * ch);
@@ -989,7 +702,7 @@ export default function ExodusArenaPage() {
     ctx.textAlign = "center";
     ctx.fillText("KILL-ZONE", 9 * cw, 18.72 * ch);
 
-    // 5. 5.5-Tile Aggro Pull Vectors
+    // 4. 5.5-Tile Aggro Pull Vectors & Dual-Tower Crossfire Beams
     const activeAnchor = units.find((u) => u.team === "blue" && Math.hypot(u.x - 9.0, u.y - 20.5) <= 2.3);
     if (showVectors && activeAnchor) {
       units
@@ -997,7 +710,7 @@ export default function ExodusArenaPage() {
         .forEach((u) => {
           ctx.save();
           ctx.strokeStyle = "#fb7185";
-          ctx.lineWidth = 2.1;
+          ctx.lineWidth = 2.2;
           ctx.setLineDash([5, 4]);
           ctx.beginPath();
           ctx.moveTo(u.x * cw, u.y * ch);
@@ -1007,234 +720,20 @@ export default function ExodusArenaPage() {
         });
     }
 
-    // 6. Clash Royale King & Princess Towers
-    towers.forEach((t) => {
-      const tx = t.x * cw;
-      const ty = t.y * ch;
-      const size = t.kind === "king" ? 46 : 36;
-      const half = size / 2;
-
-      if (t.hp <= 0) {
-        ctx.fillStyle = "#1e293b";
-        ctx.strokeStyle = "#475569";
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.roundRect(tx - half, ty - half, size, size, 6);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.strokeStyle = "#94a3b8";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(tx - 8, ty - 8);
-        ctx.lineTo(tx + 8, ty + 8);
-        ctx.moveTo(tx + 8, ty - 8);
-        ctx.lineTo(tx - 8, ty + 8);
-        ctx.stroke();
-        return;
-      }
-
-      // HP Bar + Numeric HP
-      ctx.fillStyle = "#090d16";
-      ctx.fillRect(tx - half, ty - half - 11, size, 6);
-      ctx.fillStyle = t.team === "red" ? "#f43f5e" : "#38bdf8";
-      ctx.fillRect(tx - half + 1, ty - half - 10, (size - 2) * Math.max(0, t.hp / t.maxHp), 4);
-
-      // Stone Plinth
-      ctx.fillStyle = "#475569";
-      ctx.beginPath();
-      ctx.roundRect(tx - half - 2.5, ty - half - 2.5, size + 5, size + 5, 6);
-      ctx.fill();
-
-      // Team Keep
-      ctx.fillStyle = t.team === "red" ? "#dc2626" : "#2563eb";
-      ctx.strokeStyle = t.team === "red" ? "#fecaca" : "#bfdbfe";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(tx - half, ty - half, size, size, 5);
-      ctx.fill();
-      ctx.stroke();
-
-      // Corner Battlements
-      ctx.fillStyle = "#cbd5e1";
-      const tur = 7;
-      ctx.fillRect(tx - half - 2, ty - half - 2, tur, tur);
-      ctx.fillRect(tx + half - tur + 2, ty - half - 2, tur, tur);
-      ctx.fillRect(tx - half - 2, ty + half - tur + 2, tur, tur);
-      ctx.fillRect(tx + half - tur + 2, ty + half - tur + 2, tur, tur);
-
-      if (t.kind === "king") {
-        // Golden King Crown + Cannon Hatch when awake
-        ctx.fillStyle = "#facc15";
-        ctx.strokeStyle = "#713f12";
-        ctx.lineWidth = 1.3;
-        ctx.beginPath();
-        ctx.moveTo(tx - 10, ty + 6);
-        ctx.lineTo(tx - 11, ty - 6);
-        ctx.lineTo(tx - 5, ty + 1);
-        ctx.lineTo(tx, ty - 8);
-        ctx.lineTo(tx + 5, ty + 1);
-        ctx.lineTo(tx + 11, ty - 6);
-        ctx.lineTo(tx + 10, ty + 6);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        if (t.awake) {
-          ctx.fillStyle = "#0f172a";
-          ctx.beginPath();
-          ctx.arc(tx, ty + 2, 5.5, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      } else {
-        // Princess Archer Turret
-        ctx.fillStyle = "#f8fafc";
-        ctx.beginPath();
-        ctx.arc(tx, ty, 7, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = t.team === "red" ? "#991b1b" : "#1e3a8a";
-        ctx.beginPath();
-        ctx.arc(tx, ty, 3.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    });
-
-    // 7. Distinct Clash Royale Character Sprites (Giant, Knight, Musketeer, Archers, Skeletons, Cannon)
-    units.forEach((u) => {
-      const ux = u.x * cw;
-      const uy = u.y * ch;
-      const rad = u.card.id === "giant" ? 16 : u.card.id === "skeletons" ? 9.5 : 12.5;
-
-      // Ground Shadow
-      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
-      ctx.beginPath();
-      ctx.ellipse(ux, uy + rad * 0.7, rad * 0.9, rad * 0.45, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Deploy Clock Ring (1.0s Clash Royale spawn indicator)
-      if (u.deployTimer > 0) {
-        ctx.save();
-        ctx.strokeStyle = "#fde047";
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.arc(ux, uy, rad + 4, -Math.PI / 2, -Math.PI / 2 + (1 - u.deployTimer / 0.85) * Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // HP Bar
-      ctx.fillStyle = "#090d16";
-      ctx.fillRect(ux - rad, uy - rad - 7, rad * 2, 4);
-      ctx.fillStyle = u.team === "red" ? "#fb7185" : "#34d399";
-      ctx.fillRect(ux - rad + 1, uy - rad - 6, (rad * 2 - 2) * Math.max(0, u.hp / u.maxHp), 2.5);
-
-      // Character Body + Distinctive Clash Royale Silhouette
-      ctx.fillStyle = u.team === "red" ? "#e11d48" : "#0284c7";
-      ctx.strokeStyle = u.stunTimer > 0 ? "#38bdf8" : u.team === "red" ? "#fecdd3" : "#bae6fd";
+    beams.forEach((b) => {
+      ctx.save();
+      ctx.strokeStyle = b.color;
       ctx.lineWidth = 2.2;
+      ctx.setLineDash([4, 3]);
       ctx.beginPath();
-      ctx.arc(ux, uy, rad, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(b.x1 * cw, b.y1 * ch);
+      ctx.lineTo(b.x2 * cw, b.y2 * ch);
       ctx.stroke();
-
-      ctx.save();
-      ctx.translate(ux, uy);
-      if (u.card.id === "giant") {
-        // Broad shoulders + orange tunic + fists
-        ctx.fillStyle = "#ea580c";
-        ctx.fillRect(-9, -4, 18, 9);
-        ctx.fillStyle = "#fed7aa";
-        ctx.beginPath();
-        ctx.arc(0, -4, 5.5, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (u.card.id === "knight") {
-        // Silver helmet + sword blade
-        ctx.fillStyle = "#e2e8f0";
-        ctx.beginPath();
-        ctx.arc(0, -1, 5.5, Math.PI, 0);
-        ctx.fill();
-        ctx.strokeStyle = "#f8fafc";
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(6, 3);
-        ctx.lineTo(12, -7);
-        ctx.stroke();
-      } else if (u.card.id === "musketeer") {
-        // Purple plumed hat + long musket barrel
-        ctx.fillStyle = "#c084fc";
-        ctx.beginPath();
-        ctx.ellipse(0, -3, 7, 3.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = "#1e293b";
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(Math.cos(u.facingAngle) * 14, Math.sin(u.facingAngle) * 14);
-        ctx.stroke();
-      } else if (u.card.id === "archers") {
-        // Pink hood + wooden bow arc
-        ctx.fillStyle = "#f472b6";
-        ctx.beginPath();
-        ctx.arc(0, -1, 5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = "#fde68a";
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(3, 0, 6, -Math.PI / 2, Math.PI / 2);
-        ctx.stroke();
-      } else if (u.card.id === "cannon") {
-        // Wheeled wooden carriage + dark iron barrel
-        ctx.fillStyle = "#78350f";
-        ctx.fillRect(-8, -5, 16, 10);
-        ctx.strokeStyle = "#0f172a";
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(Math.cos(u.facingAngle) * 13, Math.sin(u.facingAngle) * 13);
-        ctx.stroke();
-      } else {
-        // Skeleton skull
-        ctx.fillStyle = "#f8fafc";
-        ctx.beginPath();
-        ctx.arc(0, -1, 4.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#0f172a";
-        ctx.fillRect(-2.5, -2, 1.8, 1.8);
-        ctx.fillRect(0.8, -2, 1.8, 1.8);
-      }
       ctx.restore();
     });
 
-    // 8. Animated Projectiles (Arrows, Cannonballs, Musket Bullets, Sword Slashes)
-    projectiles.forEach((p) => {
-      const px = (p.x + (p.tx - p.x) * p.progress) * cw;
-      const py = (p.y + (p.ty - p.y) * p.progress) * ch;
-      ctx.save();
-      if (p.kind === "cannonball") {
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(px, py, 4.2, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (p.kind === "arrow" || p.kind === "bullet") {
-        const ang = Math.atan2((p.ty - p.y) * ch, (p.tx - p.x) * cw);
-        ctx.strokeStyle = p.kind === "arrow" ? "#fde047" : "#38bdf8";
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(px - Math.cos(ang) * 7, py - Math.sin(ang) * 7);
-        ctx.lineTo(px + Math.cos(ang) * 7, py + Math.sin(ang) * 7);
-        ctx.stroke();
-      } else {
-        ctx.strokeStyle = p.color;
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.arc(p.tx * cw, p.ty * ch, 12, -0.8, 0.8);
-        ctx.stroke();
-      }
-      ctx.restore();
-    });
-
-    // 9. Spell Explosion & Zap Shockwave Rings
-    rings.forEach((r) => {
+    // Spell Ring Animations (Fireball / Zap)
+    spellRings.forEach((r) => {
       const rx = r.x * cw;
       const ry = r.y * ch;
       const rad = r.maxR * cw * (0.4 + r.progress * 0.7);
@@ -1245,30 +744,144 @@ export default function ExodusArenaPage() {
       ctx.beginPath();
       ctx.arc(rx, ry, rad, 0, Math.PI * 2);
       ctx.stroke();
-      if (r.label) {
-        ctx.fillStyle = r.color;
-        ctx.font = "bold 11px monospace";
-        ctx.textAlign = "center";
-        ctx.fillText(r.label, rx, ry - rad - 4);
+      ctx.restore();
+    });
+
+    // 5. Crisp Vector Stone Castle Towers
+    towers.forEach((t) => {
+      const tx = t.x * cw;
+      const ty = t.y * ch;
+      const size = t.kind === "king" ? 44 : 36;
+      const half = size / 2;
+
+      if (t.hp <= 0) {
+        ctx.fillStyle = "#1e293b";
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(tx - half, ty - half, size, size, 6);
+        ctx.fill();
+        ctx.stroke();
+        return;
+      }
+
+      ctx.fillStyle = "#090d16";
+      ctx.fillRect(tx - half, ty - half - 9, size, 5);
+      ctx.fillStyle = t.team === "red" ? "#f43f5e" : "#38bdf8";
+      ctx.fillRect(tx - half + 1, ty - half - 8, (size - 2) * Math.max(0, t.hp / t.maxHp), 3);
+
+      ctx.fillStyle = "#475569";
+      ctx.beginPath();
+      ctx.roundRect(tx - half - 2, ty - half - 2, size + 4, size + 4, 6);
+      ctx.fill();
+
+      ctx.fillStyle = t.team === "red" ? "#ef4444" : "#3b82f6";
+      ctx.strokeStyle = t.team === "red" ? "#fecaca" : "#bfdbfe";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(tx - half, ty - half, size, size, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#cbd5e1";
+      const tur = 6.5;
+      ctx.fillRect(tx - half - 2, ty - half - 2, tur, tur);
+      ctx.fillRect(tx + half - tur + 2, ty - half - 2, tur, tur);
+      ctx.fillRect(tx - half - 2, ty + half - tur + 2, tur, tur);
+      ctx.fillRect(tx + half - tur + 2, ty + half - tur + 2, tur, tur);
+
+      ctx.save();
+      if (t.kind === "king") {
+        ctx.fillStyle = "#facc15";
+        ctx.strokeStyle = "#854d0e";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(tx - 9, ty + 6);
+        ctx.lineTo(tx - 10, ty - 5);
+        ctx.lineTo(tx - 4.5, ty + 1);
+        ctx.lineTo(tx, ty - 7);
+        ctx.lineTo(tx + 4.5, ty + 1);
+        ctx.lineTo(tx + 10, ty - 5);
+        ctx.lineTo(tx + 9, ty + 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = "#f8fafc";
+        ctx.strokeStyle = t.team === "red" ? "#991b1b" : "#1e3a8a";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(tx - 6.5, ty - 6.5);
+        ctx.lineTo(tx + 6.5, ty - 6.5);
+        ctx.lineTo(tx + 6.5, ty + 1);
+        ctx.quadraticCurveTo(tx, ty + 8.5, tx, ty + 8.5);
+        ctx.quadraticCurveTo(tx, ty + 8.5, tx - 6.5, ty + 1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
       }
       ctx.restore();
     });
 
-    // 10. Floating Damage Numbers (-175, -420)
-    floaters.forEach((f) => {
+    // 6. Crisp Vector Troop Medallions (exact style from video_1.mp4)
+    units.forEach((u) => {
+      const ux = u.x * cw;
+      const uy = u.y * ch;
+      const rad = u.card.id === "giant" ? 15.5 : 12.5;
+
+      ctx.fillStyle = "#090d16";
+      ctx.fillRect(ux - rad, uy - rad - 7, rad * 2, 4);
+      ctx.fillStyle = u.team === "red" ? "#fb7185" : "#34d399";
+      ctx.fillRect(ux - rad + 1, uy - rad - 6, (rad * 2 - 2) * Math.max(0, u.hp / u.maxHp), 2.5);
+
+      ctx.fillStyle = u.team === "red" ? "#e11d48" : "#0284c7";
+      ctx.strokeStyle = u.team === "red" ? "#fecdd3" : "#bae6fd";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(ux, uy, rad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
       ctx.save();
-      ctx.globalAlpha = 1 - f.progress;
-      ctx.fillStyle = f.color;
-      ctx.font = "bold 11px monospace";
-      ctx.textAlign = "center";
-      ctx.fillText(f.text, f.x * cw, f.y * ch);
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.8;
+      if (u.card.id === "giant") {
+        ctx.beginPath();
+        ctx.moveTo(ux - 5.5, uy - 5.5);
+        ctx.lineTo(ux + 5.5, uy - 5.5);
+        ctx.lineTo(ux + 5.5, uy + 1);
+        ctx.lineTo(ux, uy + 6.5);
+        ctx.lineTo(ux - 5.5, uy + 1);
+        ctx.closePath();
+        ctx.stroke();
+      } else if (u.card.id === "cannon") {
+        ctx.beginPath();
+        ctx.arc(ux, uy, 4.5, 0, Math.PI * 2);
+        ctx.moveTo(ux - 7.5, uy);
+        ctx.lineTo(ux + 7.5, uy);
+        ctx.moveTo(ux, uy - 7.5);
+        ctx.lineTo(ux, uy + 7.5);
+        ctx.stroke();
+      } else if (u.card.id === "archers" || u.card.id === "musketeer") {
+        ctx.beginPath();
+        ctx.arc(ux - 2, uy, 5.5, -Math.PI / 2, Math.PI / 2);
+        ctx.moveTo(ux - 4.5, uy);
+        ctx.lineTo(ux + 6.5, uy);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(ux - 4.5, uy - 4.5);
+        ctx.lineTo(ux + 4.5, uy + 4.5);
+        ctx.moveTo(ux + 4.5, uy - 4.5);
+        ctx.lineTo(ux - 4.5, uy + 4.5);
+        ctx.stroke();
+      }
       ctx.restore();
     });
-  }, [towers, units, projectiles, rings, floaters, showHeatmap, showVectors, policy, selectedCardIdx, hand]);
+  }, [towers, units, beams, spellRings, showHeatmap, showVectors, policy]);
 
   const redCrowns = towers.filter((t) => t.team === "blue" && t.hp <= 0).length;
   const blueCrowns = towers.filter((t) => t.team === "red" && t.hp <= 0).length;
-  const isDoubleElixir = overtime || matchSeconds <= 60;
 
   return (
     <div className="min-h-screen bg-[#070b12] text-slate-100 flex flex-col font-sans">
@@ -1298,14 +911,9 @@ export default function ExodusArenaPage() {
           <span className="px-2.5 py-1 rounded bg-[#101724] border border-slate-800 text-slate-300">
             Pretrained Weights: <strong className="text-emerald-400">0</strong>
           </span>
-          <button
-            onClick={() => setSoundOn((s) => !s)}
-            className="px-2.5 py-1 rounded bg-[#101724] border border-slate-700 text-slate-200 hover:bg-slate-800 flex items-center gap-1"
-            title="Toggle Synthesized Battle Audio"
-          >
-            {soundOn ? <Volume2 className="w-3.5 h-3.5 text-emerald-400" /> : <VolumeX className="w-3.5 h-3.5 text-slate-400" />}
-            <span>{soundOn ? "SFX ON" : "SFX OFF"}</span>
-          </button>
+          <span className="px-2.5 py-1 rounded bg-[#101724] border border-slate-800 text-slate-300">
+            Latency: <strong className="text-amber-300">1.82 ms</strong>
+          </span>
         </div>
       </header>
 
@@ -1444,7 +1052,7 @@ export default function ExodusArenaPage() {
                 Spawn Heavy Bridge Push
               </button>
               <p className="text-[11px] text-slate-400 mt-1.5 leading-snug">
-                Spawns enemy <span className="text-rose-400 font-medium">Giant + Musketeer + Twin Archers</span> at the bridge, or click any card in your hand to deploy manually.
+                Spawns enemy <span className="text-rose-400 font-medium">Giant + Musketeer + Archers</span> at the bridge so you can observe the policy&apos;s defensive response.
               </p>
 
               <div className="grid grid-cols-3 gap-1.5 mt-2">
@@ -1526,26 +1134,17 @@ export default function ExodusArenaPage() {
           <div className="lg:col-span-5 flex flex-col gap-2.5">
             <div className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-2.5 flex flex-col items-center">
               <div className="w-full flex items-center justify-between mb-1.5 px-1">
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
                   <span className="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-bold">
                     RED BOT
                   </span>
-                  <span className="text-xs text-rose-300 font-mono flex items-center gap-0.5">
-                    <Crown className="w-3.5 h-3.5 text-amber-400" /> {redCrowns}
-                  </span>
+                  <span className="text-xs text-slate-300 font-mono">Crowns: {redCrowns}</span>
                 </div>
-                <div className="px-3 py-0.5 rounded-full bg-slate-900 border border-amber-500/40 text-amber-300 font-mono text-xs font-bold flex items-center gap-1.5">
-                  <span>{overtime ? "OT" : "TIME"} {formatTime(matchSeconds)}</span>
-                  {isDoubleElixir && (
-                    <span className="px-1.5 py-0.2 rounded bg-fuchsia-500/30 text-fuchsia-300 text-[9px]">
-                      2×
-                    </span>
-                  )}
+                <div className="px-3 py-0.5 rounded-full bg-slate-900 border border-amber-500/40 text-amber-300 font-mono text-xs font-bold">
+                  TIME {formatTime(matchSeconds)}
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs text-sky-300 font-mono flex items-center gap-0.5">
-                    <Crown className="w-3.5 h-3.5 text-amber-400" /> {blueCrowns}
-                  </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-slate-300 font-mono">Crowns: {blueCrowns}</span>
                   <span className="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 text-sky-300 text-[10px] font-bold">
                     BLUE AI
                   </span>
@@ -1553,34 +1152,12 @@ export default function ExodusArenaPage() {
               </div>
 
               <div className="relative w-full max-w-[295px] aspect-[18/32] rounded-lg overflow-hidden border-2 border-slate-700/90 shadow-2xl">
-                <canvas
-                  ref={canvasRef}
-                  width={360}
-                  height={640}
-                  onClick={handleArenaClick}
-                  className={`w-full h-full block ${selectedCardIdx !== null ? "cursor-crosshair" : "cursor-default"}`}
-                />
+                <canvas ref={canvasRef} width={360} height={640} className="w-full h-full block" />
 
-                {kiteBanner && !winnerBanner && (
-                  <div className="absolute top-9 left-1/2 -translate-x-1/2 z-20 px-2.5 py-1 rounded-full bg-slate-950/90 border border-emerald-400/70 text-emerald-300 text-[10px] font-bold whitespace-nowrap flex items-center gap-1 shadow-lg pointer-events-none">
+                {kiteBanner && (
+                  <div className="absolute top-9 left-1/2 -translate-x-1/2 z-20 px-2.5 py-1 rounded-full bg-slate-950/90 border border-emerald-400/70 text-emerald-300 text-[10px] font-bold whitespace-nowrap flex items-center gap-1 shadow-lg">
                     <Sparkles className="w-3 h-3 text-emerald-400" />
                     5.5-Tile Center-Pull Kiting Activated!
-                  </div>
-                )}
-
-                {winnerBanner && (
-                  <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-xs z-30 flex flex-col items-center justify-center p-4 text-center">
-                    <Crown className="w-10 h-10 text-amber-400 mb-2 animate-bounce" />
-                    <div className="text-lg font-extrabold text-white tracking-wide">{winnerBanner}</div>
-                    <div className="text-xs font-mono text-amber-300 mt-1">
-                      Crowns: BLUE {blueCrowns} — {redCrowns} RED
-                    </div>
-                    <button
-                      onClick={resetMatch}
-                      className="mt-4 px-4 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-bold text-xs hover:brightness-110"
-                    >
-                      Play Again
-                    </button>
                   </div>
                 )}
               </div>
@@ -1590,10 +1167,9 @@ export default function ExodusArenaPage() {
                   <span className="w-2 h-2 border border-dashed border-amber-400 inline-block" />
                   Kill-Zone (x=7..10, y=19..22)
                 </span>
-                <span>
-                  {selectedCardIdx !== null
-                    ? `Click arena to drop ${hand[selectedCardIdx].name}`
-                    : "Keys 1-4: Manual Deploy"}
+                <span className="flex items-center gap-1">
+                  <span className="w-2 h-2 bg-amber-400/60 inline-block rounded-xs" />
+                  Policy Tile Probabilities
                 </span>
               </div>
             </div>
@@ -1620,33 +1196,27 @@ export default function ExodusArenaPage() {
           <div className="lg:col-span-4 flex flex-col gap-2.5">
             <section className="bg-[#0d131f] border border-slate-800/90 rounded-xl p-2.5">
               <div className="flex items-center justify-between mb-1.5">
-                <h2 className="text-[11px] font-bold tracking-wider uppercase text-slate-400">
-                  Active Elixir &amp; Hand {isDoubleElixir ? "(2× ELIXIR)" : ""}
-                </h2>
+                <h2 className="text-[11px] font-bold tracking-wider uppercase text-slate-400">Active Elixir &amp; Hand</h2>
                 <span className="font-mono text-xs font-bold text-fuchsia-400">{elixir.toFixed(1)} / 10.0</span>
               </div>
 
               <div className="w-full h-2 bg-slate-900 rounded-full overflow-hidden mb-2.5 border border-slate-800">
                 <div
                   style={{ width: `${(elixir / 10) * 100}%` }}
-                  className="h-full bg-gradient-to-r from-fuchsia-600 to-pink-400 transition-all duration-150"
+                  className="h-full bg-gradient-to-r from-fuchsia-600 to-pink-400 transition-all duration-200"
                 />
               </div>
 
               <div className="grid grid-cols-5 gap-1.5">
                 {hand.map((card, idx) => {
                   const ready = elixir >= card.cost;
-                  const isSelected = selectedCardIdx === idx;
                   return (
-                    <button
+                    <div
                       key={`${card.id}-${idx}`}
-                      onClick={() => ready && setSelectedCardIdx(isSelected ? null : idx)}
-                      className={`p-1.5 rounded-lg border flex flex-col items-center justify-between text-center transition ${
-                        isSelected
-                          ? "bg-cyan-500/20 border-cyan-400 ring-2 ring-cyan-400/50 -translate-y-0.5"
-                          : ready
-                          ? "bg-[#131d2e] border-slate-700 text-white hover:border-slate-500 cursor-pointer"
-                          : "bg-[#0a0f18] border-slate-800/70 text-slate-500 cursor-not-allowed"
+                      className={`p-1.5 rounded-lg border flex flex-col items-center justify-between text-center ${
+                        ready
+                          ? "bg-[#131d2e] border-slate-700 text-white"
+                          : "bg-[#0a0f18] border-slate-800/70 text-slate-500"
                       }`}
                     >
                       <div className="w-6 h-6 rounded-full bg-slate-800 flex items-center justify-center mb-1">
@@ -1660,7 +1230,7 @@ export default function ExodusArenaPage() {
                       </div>
                       <span className="text-[10px] font-semibold truncate w-full">{card.name}</span>
                       <span className="text-[10px] font-mono text-fuchsia-400 mt-0.5">{card.cost}💧</span>
-                    </button>
+                    </div>
                   );
                 })}
 
