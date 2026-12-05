@@ -143,6 +143,24 @@ const INITIAL_TOWERS = (): Tower[] => [
   { id: "blue-right", team: "blue", kind: "princess", x: 14.5, y: 25.5, hp: 2500, maxHp: 2500, range: 7.5 },
 ];
 
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
+
 function moveTowardWithBridge(u: Unit, destX: number, destY: number, stepDist: number) {
   if (u.card.type === "building" || u.card.speed <= 0) return;
 
@@ -154,7 +172,13 @@ function moveTowardWithBridge(u: Unit, destX: number, destY: number, stepDist: n
 
   if (needsCrossSouth || needsCrossNorth) {
     const preferredBridgeX =
-      u.lane === "left" ? 3.5 : u.lane === "right" ? 14.5 : Math.abs(u.x - 3.5) <= Math.abs(u.x - 14.5) ? 3.5 : 14.5;
+      u.lane === "left"
+        ? 3.5
+        : u.lane === "right"
+        ? 14.5
+        : Math.abs(u.x - 3.5) <= Math.abs(u.x - 14.5)
+        ? 3.5
+        : 14.5;
     const onBridgeColumn = (u.x >= 2.3 && u.x <= 4.7) || (u.x >= 13.3 && u.x <= 15.7);
 
     if (!onBridgeColumn) {
@@ -193,7 +217,7 @@ function applyUnitSeparation(units: Unit[]) {
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const dist = Math.hypot(dx, dy);
-      const minDist = 0.85;
+      const minDist = 0.88;
       if (dist > 0.001 && dist < minDist) {
         const push = (minDist - dist) * 0.45;
         const ux = dx / dist;
@@ -214,7 +238,8 @@ function applyUnitSeparation(units: Unit[]) {
 interface SimState {
   policy: PolicyId;
   matchSeconds: number;
-  elixir: number;
+  blueElixir: number;
+  redElixir: number;
   hand: CardDef[];
   nextCard: CardDef;
   deckIndex: number;
@@ -227,12 +252,13 @@ interface SimState {
   logits: number[];
   actionLabel: string;
   logs: LogEntry[];
-  matchWinner: "BLUE AI" | "RED BOT" | null;
+  matchWinner: "BLUE AI" | "RED BOT" | "DRAW" | null;
   winnerResetTimer: number;
   lastBluePlay: number;
-  lastRedPush: number;
+  lastRedPlay: number;
   aiTickAccum: number;
   counterLane: "left" | "right";
+  redWaveIndex: number;
 }
 
 function createSeededState(policy: PolicyId): SimState {
@@ -244,7 +270,8 @@ function createSeededState(policy: PolicyId): SimState {
   return {
     policy,
     matchSeconds: 154, // 02:34
-    elixir: 4.5,
+    blueElixir: 4.5,
+    redElixir: 4.0,
     hand: [DECK[0], DECK[1], DECK[2], DECK[3]], // Cannon, Giant, Musketeer, Fireball
     nextCard: DECK[4], // Archers
     deckIndex: 5,
@@ -271,9 +298,10 @@ function createSeededState(policy: PolicyId): SimState {
     matchWinner: null,
     winnerResetTimer: 0,
     lastBluePlay: 0.4,
-    lastRedPush: 2.0,
+    lastRedPlay: 1.5,
     aiTickAccum: 0,
     counterLane: "left",
+    redWaveIndex: 0,
   };
 }
 
@@ -351,11 +379,12 @@ export default function ExodusArenaPage() {
   const resetMatch = () => {
     const fresh = createSeededState(simRef.current.policy);
     fresh.matchSeconds = 180;
-    fresh.elixir = 5.5;
+    fresh.blueElixir = 5.5;
+    fresh.redElixir = 5.5;
     fresh.units = [];
     fresh.kiteBanner = false;
     fresh.centerPulls = 0;
-    fresh.lastRedPush = 7.2;
+    fresh.lastRedPlay = 2.0;
     fresh.logs = [{ time: "03:00", text: "Autonomous AI Match started! EXODUS vs Red Bot.", highlight: true }];
     simRef.current = fresh;
     setRenderTick((t) => t + 1);
@@ -374,9 +403,11 @@ export default function ExodusArenaPage() {
       return;
     }
 
-    s.matchSeconds = s.matchSeconds > 0 ? Math.max(0, s.matchSeconds - dt) : 180;
+    s.matchSeconds = Math.max(0, s.matchSeconds - dt);
     const isDoubleElixir = s.matchSeconds <= 60;
-    s.elixir = Math.min(10, Number((s.elixir + dt * (isDoubleElixir ? 1.55 : 1.05)).toFixed(2)));
+    const regenRate = isDoubleElixir ? 1.55 : 1.05;
+    s.blueElixir = Math.min(10, Number((s.blueElixir + dt * regenRate).toFixed(2)));
+    s.redElixir = Math.min(10, Number((s.redElixir + dt * regenRate).toFixed(2)));
 
     s.spellRings = s.spellRings
       .map((r) => ({ ...r, progress: r.progress + dt * 2.4 }))
@@ -390,20 +421,46 @@ export default function ExodusArenaPage() {
     const runAiDecision = forceDecision || s.aiTickAccum >= 0.25;
     if (runAiDecision) s.aiTickAccum = 0;
 
-    // Autonomous Red Bot Spawner
+    // 1. Autonomous RED BOT AI (Elixir-governed multi-lane pushes & tactical spells)
     if (runAiDecision) {
-      s.lastRedPush += 0.25;
-      if (s.lastRedPush >= 8.2) {
-        s.lastRedPush = 0;
-        if (s.units.filter((u) => u.team === "red").length < 5) {
+      s.lastRedPlay += 0.25;
+      const activeRedCount = s.units.filter((u) => u.team === "red" && u.hp > 0).length;
+      const blueCluster = s.units.filter((u) => u.team === "blue" && u.hp > 0 && u.y < 15.0);
+
+      if (s.lastRedPlay >= 2.2 && activeRedCount < 5) {
+        if (blueCluster.length >= 2 && s.redElixir >= 4.0) {
+          const target = blueCluster[0];
+          const fb = DECK.find((c) => c.id === "fireball")!;
+          s.units.forEach((u) => {
+            if (u.team === "blue" && Math.hypot(u.x - target.x, u.y - target.y) <= 3.2) {
+              u.hp -= fb.dmg * 0.85;
+            }
+          });
+          s.spellRings.push({ x: target.x, y: target.y, maxR: fb.range, progress: 0.05, color: "#f43f5e" });
+          s.redElixir = Math.max(0, Number((s.redElixir - 4.0).toFixed(2)));
+          s.lastRedPlay = 0;
+          pushLog(s, `Red Bot cast Fireball at (${target.x.toFixed(1)}, ${target.y.toFixed(1)})`, false);
+        } else if (s.redElixir >= 8.0) {
           const arch = DECK.find((c) => c.id === "archers")!;
           const giant = DECK.find((c) => c.id === "giant")!;
-          s.units.push(
-            { id: unitSeq.current++, team: "red", card: arch, x: 3.5, y: 13.5, hp: arch.hp, maxHp: arch.hp, lane: "left", pulledToCenter: false, deployTimer: 0.4 },
-            { id: unitSeq.current++, team: "red", card: giant, x: 14.5, y: 13.5, hp: giant.hp, maxHp: giant.hp, lane: "right", pulledToCenter: true, deployTimer: 0.4 }
-          );
-          pushLog(s, "Red Bot deployed Archers at (3.5, 13.5)", false);
-          pushLog(s, "Red Bot deployed Giant at (14.5, 13.5)", false);
+          const dualLane = s.redWaveIndex % 2 === 0;
+          s.redWaveIndex += 1;
+          if (dualLane) {
+            s.units.push(
+              { id: unitSeq.current++, team: "red", card: arch, x: 3.5, y: 13.5, hp: arch.hp, maxHp: arch.hp, lane: "left", pulledToCenter: false, deployTimer: 0.4 },
+              { id: unitSeq.current++, team: "red", card: giant, x: 14.5, y: 13.5, hp: giant.hp, maxHp: giant.hp, lane: "right", pulledToCenter: true, deployTimer: 0.4 }
+            );
+            pushLog(s, "Red Bot deployed Archers (3.5, 13.5) + Giant (14.5, 13.5)", false);
+          } else {
+            const musk = DECK.find((c) => c.id === "musketeer")!;
+            s.units.push(
+              { id: unitSeq.current++, team: "red", card: giant, x: 14.5, y: 13.6, hp: giant.hp, maxHp: giant.hp, lane: "right", pulledToCenter: true, deployTimer: 0.4 },
+              { id: unitSeq.current++, team: "red", card: musk, x: 14.0, y: 12.4, hp: musk.hp, maxHp: musk.hp, lane: "right", pulledToCenter: true, deployTimer: 0.4 }
+            );
+            pushLog(s, "Red Bot launched Giant + Musketeer push on Right Bridge!", false);
+          }
+          s.redElixir = Math.max(0, Number((s.redElixir - 8.0).toFixed(2)));
+          s.lastRedPlay = 0;
         }
       }
       s.lastBluePlay += 0.25;
@@ -412,18 +469,18 @@ export default function ExodusArenaPage() {
     const redUnits = s.units.filter((u) => u.team === "red" && u.hp > 0);
     const blueUnits = s.units.filter((u) => u.team === "blue" && u.hp > 0);
     const blueCenterAnchor = blueUnits.find((u) => Math.hypot(u.x - 9.0, u.y - 20.5) <= 2.3);
-    const redLeftThreat = redUnits.find((u) => u.x < 8.5);
-    const redRightThreat = redUnits.find((u) => u.x >= 8.5);
+    const redLeftThreat = redUnits.find((u) => u.x < 8.5 && u.y >= 11.5);
+    const redRightThreat = redUnits.find((u) => u.x >= 8.5 && u.y >= 11.5);
     const blueLeftDefender = blueUnits.find((u) => u.lane === "left" && u.y < 21.0);
     const blueAttackingTroops = blueUnits.filter((u) => u.card.type === "troop" && u.y < 20.0);
 
-    // 1. 100% Autonomous BLUE AI Policy Decision Step
-    if (runAiDecision && s.lastBluePlay >= 0.9) {
+    // 2. 100% Autonomous BLUE AI Policy Decision Step
+    if (runAiDecision && s.lastBluePlay >= 0.85) {
       if (s.policy === "final") {
-        const kiterIdx = s.hand.findIndex((c) => (c.id === "cannon" || c.id === "skeletons" || c.id === "knight") && c.cost <= s.elixir);
-        const leftCounterIdx = s.hand.findIndex((c) => (c.id === "archers" || c.id === "knight" || c.id === "musketeer") && c.cost <= s.elixir);
-        const spellIdx = s.hand.findIndex((c) => c.type === "spell" && c.cost <= s.elixir);
-        const tankIdx = s.hand.findIndex((c) => (c.id === "giant" || c.id === "knight") && c.cost <= s.elixir);
+        const kiterIdx = s.hand.findIndex((c) => (c.id === "cannon" || c.id === "skeletons" || c.id === "knight") && c.cost <= s.blueElixir);
+        const leftCounterIdx = s.hand.findIndex((c) => (c.id === "archers" || c.id === "knight" || c.id === "musketeer") && c.cost <= s.blueElixir);
+        const spellIdx = s.hand.findIndex((c) => c.type === "spell" && c.cost <= s.blueElixir);
+        const tankIdx = s.hand.findIndex((c) => (c.id === "giant" || c.id === "knight") && c.cost <= s.blueElixir);
 
         if (redRightThreat && !blueCenterAnchor && kiterIdx !== -1) {
           const chosen = s.hand[kiterIdx];
@@ -439,7 +496,7 @@ export default function ExodusArenaPage() {
             pulledToCenter: false,
             deployTimer: 0.4,
           });
-          s.elixir = Math.max(0, Number((s.elixir - chosen.cost).toFixed(2)));
+          s.blueElixir = Math.max(0, Number((s.blueElixir - chosen.cost).toFixed(2)));
           const newLogits = [0.0, 0.0, 0.0, 0.0, 0.0];
           newLogits[kiterIdx] = 69.6;
           newLogits[(kiterIdx + 1) % 4] = 17.4;
@@ -466,7 +523,7 @@ export default function ExodusArenaPage() {
             pulledToCenter: false,
             deployTimer: 0.4,
           });
-          s.elixir = Math.max(0, Number((s.elixir - chosen.cost).toFixed(2)));
+          s.blueElixir = Math.max(0, Number((s.blueElixir - chosen.cost).toFixed(2)));
           const newLogits = [0.0, 0.0, 0.0, 0.0, 0.0];
           newLogits[leftCounterIdx] = 65.9;
           newLogits[4] = 34.1;
@@ -475,7 +532,7 @@ export default function ExodusArenaPage() {
           pushLog(s, `EXODUS deployed ${chosen.name} at Left Bridge (3.5, 18.0)!`, true);
           cycleHandSlot(s, leftCounterIdx);
           s.lastBluePlay = 0;
-        } else if (blueCenterAnchor && redUnits.filter((r) => r.x > 8.5).length >= 2 && spellIdx !== -1 && s.elixir >= 2.0) {
+        } else if (blueCenterAnchor && redUnits.filter((r) => r.x > 8.5).length >= 2 && spellIdx !== -1 && s.blueElixir >= 2.0) {
           const chosen = s.hand[spellIdx];
           const target = redUnits.filter((r) => r.x > 8.5)[0];
           s.units.forEach((u) => {
@@ -490,7 +547,7 @@ export default function ExodusArenaPage() {
             progress: 0.05,
             color: chosen.id === "fireball" ? "#f97316" : "#38bdf8",
           });
-          s.elixir = Math.max(0, Number((s.elixir - chosen.cost).toFixed(2)));
+          s.blueElixir = Math.max(0, Number((s.blueElixir - chosen.cost).toFixed(2)));
           const newLogits = [0.0, 0.0, 0.0, 0.0, 0.0];
           newLogits[spellIdx] = 76.3;
           newLogits[4] = 23.7;
@@ -499,8 +556,7 @@ export default function ExodusArenaPage() {
           pushLog(s, `EXODUS cast ${chosen.name} on clustered push in Kill-Zone!`, true);
           cycleHandSlot(s, spellIdx);
           s.lastBluePlay = 0;
-        } else if (s.elixir >= 6.5 && blueAttackingTroops.length < 2 && tankIdx !== -1) {
-          // Autonomous counter-push on alternating lane when elixir is high
+        } else if (s.blueElixir >= 6.5 && blueAttackingTroops.length < 2 && tankIdx !== -1) {
           const chosen = s.hand[tankIdx];
           const lane = s.counterLane;
           s.counterLane = lane === "left" ? "right" : "left";
@@ -517,7 +573,7 @@ export default function ExodusArenaPage() {
             pulledToCenter: false,
             deployTimer: 0.4,
           });
-          s.elixir = Math.max(0, Number((s.elixir - chosen.cost).toFixed(2)));
+          s.blueElixir = Math.max(0, Number((s.blueElixir - chosen.cost).toFixed(2)));
           const newLogits = [0.0, 0.0, 0.0, 0.0, 0.0];
           newLogits[tankIdx] = 64.2;
           newLogits[4] = 35.8;
@@ -531,7 +587,7 @@ export default function ExodusArenaPage() {
           s.actionLabel = "WAIT (Hold Elixir)";
         }
       } else if (s.policy === "ablation") {
-        const playableIdx = s.hand.findIndex((c) => c.type !== "spell" && c.cost <= s.elixir);
+        const playableIdx = s.hand.findIndex((c) => c.type !== "spell" && c.cost <= s.blueElixir);
         if (playableIdx !== -1 && redUnits.length > 0) {
           const chosen = s.hand[playableIdx];
           const bx = redUnits[0].x < 9 ? 3.5 : 14.5;
@@ -547,7 +603,7 @@ export default function ExodusArenaPage() {
             pulledToCenter: false,
             deployTimer: 0.4,
           });
-          s.elixir = Math.max(0, Number((s.elixir - chosen.cost).toFixed(2)));
+          s.blueElixir = Math.max(0, Number((s.blueElixir - chosen.cost).toFixed(2)));
           const newLogits = [2.1, 2.1, 2.1, 2.1, 4.2];
           newLogits[playableIdx] = 87.4;
           s.logits = newLogits;
@@ -561,7 +617,7 @@ export default function ExodusArenaPage() {
           s.actionLabel = "WAIT (Hold Elixir)";
         }
       } else {
-        const playableIdx = s.hand.findIndex((c) => c.cost <= s.elixir);
+        const playableIdx = s.hand.findIndex((c) => c.cost <= s.blueElixir);
         if (playableIdx !== -1 && Math.random() > 0.45) {
           const chosen = s.hand[playableIdx];
           const rx = Number((2.5 + Math.random() * 13).toFixed(1));
@@ -580,7 +636,7 @@ export default function ExodusArenaPage() {
               deployTimer: 0.4,
             });
           }
-          s.elixir = Math.max(0, Number((s.elixir - chosen.cost).toFixed(2)));
+          s.blueElixir = Math.max(0, Number((s.blueElixir - chosen.cost).toFixed(2)));
           s.logits = [21.4, 19.8, 22.1, 18.5, 18.2];
           s.actionLabel = `PLAY ${chosen.name}`;
           s.kiteBanner = false;
@@ -594,7 +650,7 @@ export default function ExodusArenaPage() {
       }
     }
 
-    // 2. Smooth Movement & Two-Way Combat
+    // 3. Smooth Movement & Two-Way Combat
     const nextBeams: Beam[] = [];
     const activeAnchor = s.units.find((u) => u.team === "blue" && u.hp > 0 && Math.hypot(u.x - 9.0, u.y - 20.5) <= 2.3);
 
@@ -702,7 +758,7 @@ export default function ExodusArenaPage() {
       }
     }
 
-    // Both Blue Princess Towers fire dashed blue crossfire beams
+    // Tower Defense Beams
     for (const t of s.towers) {
       if (t.team !== "blue" || t.kind !== "princess" || t.hp <= 0) continue;
       const target = s.units.find(
@@ -714,7 +770,6 @@ export default function ExodusArenaPage() {
       }
     }
 
-    // Red Princess Towers fire back at counter-pushing Blue troops
     for (const t of s.towers) {
       if (t.team !== "red" || t.kind !== "princess" || t.hp <= 0) continue;
       const target = s.units.find((u) => u.team === "blue" && u.hp > 0 && Math.hypot(u.x - t.x, u.y - t.y) <= t.range + 1.2);
@@ -732,6 +787,9 @@ export default function ExodusArenaPage() {
 
     const redKing = s.towers.find((t) => t.id === "red-king");
     const blueKing = s.towers.find((t) => t.id === "blue-king");
+    const bCrowns = s.towers.filter((t) => t.team === "red" && t.hp <= 0).length;
+    const rCrowns = s.towers.filter((t) => t.team === "blue" && t.hp <= 0).length;
+
     if (redKing && redKing.hp <= 0) {
       s.matchWinner = "BLUE AI";
       s.winnerResetTimer = 3.0;
@@ -740,6 +798,18 @@ export default function ExodusArenaPage() {
       s.matchWinner = "RED BOT";
       s.winnerResetTimer = 3.0;
       pushLog(s, "RED BOT won the match! Starting next autonomous episode...", false);
+    } else if (s.matchSeconds <= 0) {
+      if (bCrowns > rCrowns) {
+        s.matchWinner = "BLUE AI";
+        pushLog(s, `⏱ TIME UP! EXODUS BLUE AI wins ${bCrowns}–${rCrowns}!`, true);
+      } else if (rCrowns > bCrowns) {
+        s.matchWinner = "RED BOT";
+        pushLog(s, `⏱ TIME UP! RED BOT wins ${rCrowns}–${bCrowns}!`, false);
+      } else {
+        s.matchWinner = "DRAW";
+        pushLog(s, "⏱ TIME UP! Sudden-death draw — starting next episode...", true);
+      }
+      s.winnerResetTimer = 3.0;
     }
 
     setRenderTick((t) => t + 1);
@@ -747,8 +817,20 @@ export default function ExodusArenaPage() {
 
   useEffect(() => {
     if (paused) return;
-    const timer = setInterval(() => advanceSimulation(0.05, false), 50);
-    return () => clearInterval(timer);
+    let frameId = 0;
+    let lastTime = performance.now();
+
+    const loop = (now: number) => {
+      const dt = Math.min(0.1, (now - lastTime) / 1000);
+      lastTime = now;
+      if (dt > 0) {
+        advanceSimulation(dt, false);
+      }
+      frameId = requestAnimationFrame(loop);
+    };
+
+    frameId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frameId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paused]);
 
@@ -872,8 +954,7 @@ export default function ExodusArenaPage() {
         ctx.fillStyle = "#1e293b";
         ctx.strokeStyle = "#475569";
         ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.roundRect(tx - half, ty - half, size, size, 6);
+        drawRoundedRect(ctx, tx - half, ty - half, size, size, 6);
         ctx.fill();
         ctx.stroke();
         return;
@@ -885,15 +966,13 @@ export default function ExodusArenaPage() {
       ctx.fillRect(tx - half + 1, ty - half - 8, (size - 2) * Math.max(0, t.hp / t.maxHp), 3);
 
       ctx.fillStyle = "#475569";
-      ctx.beginPath();
-      ctx.roundRect(tx - half - 2, ty - half - 2, size + 4, size + 4, 6);
+      drawRoundedRect(ctx, tx - half - 2, ty - half - 2, size + 4, size + 4, 6);
       ctx.fill();
 
       ctx.fillStyle = t.team === "red" ? "#ef4444" : "#3b82f6";
       ctx.strokeStyle = t.team === "red" ? "#fecaca" : "#bfdbfe";
       ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(tx - half, ty - half, size, size, 5);
+      drawRoundedRect(ctx, tx - half, ty - half, size, size, 5);
       ctx.fill();
       ctx.stroke();
 
@@ -1293,7 +1372,7 @@ export default function ExodusArenaPage() {
                   <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-xs z-30 flex flex-col items-center justify-center p-4 text-center">
                     <Trophy className="w-10 h-10 text-amber-400 mb-2 animate-bounce" />
                     <div className="text-base font-extrabold text-white tracking-wide">
-                      {s.matchWinner} VICTORY!
+                      {s.matchWinner === "DRAW" ? "MATCH DRAW!" : `${s.matchWinner} VICTORY!`}
                     </div>
                     <div className="text-xs font-mono text-emerald-300 mt-1">
                       Auto-starting next AI episode...
@@ -1339,19 +1418,19 @@ export default function ExodusArenaPage() {
                 <h2 className="text-[11px] font-bold tracking-wider uppercase text-slate-400">
                   AI Agent Elixir &amp; Hand
                 </h2>
-                <span className="font-mono text-xs font-bold text-fuchsia-400">{s.elixir.toFixed(1)} / 10.0</span>
+                <span className="font-mono text-xs font-bold text-fuchsia-400">{s.blueElixir.toFixed(1)} / 10.0</span>
               </div>
 
               <div className="w-full h-2 bg-slate-900 rounded-full overflow-hidden mb-2.5 border border-slate-800">
                 <div
-                  style={{ width: `${(s.elixir / 10) * 100}%` }}
+                  style={{ width: `${(s.blueElixir / 10) * 100}%` }}
                   className="h-full bg-gradient-to-r from-fuchsia-600 to-pink-400 transition-all duration-150"
                 />
               </div>
 
               <div className="grid grid-cols-5 gap-1.5">
                 {s.hand.map((card, idx) => {
-                  const ready = s.elixir >= card.cost;
+                  const ready = s.blueElixir >= card.cost;
                   return (
                     <div
                       key={`${card.id}-${idx}`}
